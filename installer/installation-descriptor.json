@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0",
+  "rootLanguageVersion": "AC",
+  "repositories": [
+    {
+      "name": "Tool Base",
+      "url": "https://github.com/abap-ai-bridge/ai-bridge-base",
+      "package": "ZAIB_BASE",
+      "optional": false,
+      "dependsOn": [],
+      "description": "ABAP AI Bridge: tool base with demo tool"
+    }
+  ]
+}
