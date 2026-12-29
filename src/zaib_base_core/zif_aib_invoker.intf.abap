@@ -31,6 +31,10 @@ INTERFACE zif_aib_invoker PUBLIC.
   METHODS list
     IMPORTING context       TYPE ty_context
     RETURNING VALUE(result) TYPE tt_tool.
+  "! Text of the access point for the model. Initial if the user may use none of its tools.
+  METHODS get_instructions
+    IMPORTING context       TYPE ty_context
+    RETURNING VALUE(result) TYPE string.
   "! Raises no exception, every outcome is a status
   METHODS call
     IMPORTING context       TYPE ty_context

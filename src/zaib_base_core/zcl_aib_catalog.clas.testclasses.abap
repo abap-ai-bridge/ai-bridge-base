@@ -8,6 +8,7 @@ CLASS ltcl_catalog DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS lock IMPORTING kind TYPE zaib_lock-object_kind name TYPE zaib_lock-object_name.
     METHODS assert_locked IMPORTING exp TYPE abap_bool.
     METHODS reads_status_and_limit FOR TESTING.
+    METHODS reads_instructions FOR TESTING.
     METHODS only_own_access_point FOR TESTING.
     METHODS too_long_name FOR TESTING.
     METHODS text_of_access_language FOR TESTING.
@@ -35,6 +36,7 @@ CLASS ltcl_catalog IMPLEMENTATION.
     access-status = 'R'.
     access-langu = 'D'.
     access-calls_per_min = 7.
+    access-instructions = `Ask for the customer first.`.
     INSERT zaib_access FROM @access.
     assignment-access_id = 'ACC'.
     assignment-toolset = 'SET'.
@@ -68,6 +70,10 @@ CLASS ltcl_catalog IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = entry-toolset_status exp = 'P' ).
     cl_abap_unit_assert=>assert_equals( act = entry-calls_per_min exp = 7 ).
     cl_abap_unit_assert=>assert_equals( act = entry-description exp = 'default text' ).
+  ENDMETHOD.
+  METHOD reads_instructions.
+    cl_abap_unit_assert=>assert_equals( act = cut->read_instructions( 'ACC' ) exp = `Ask for the customer first.` ).
+    cl_abap_unit_assert=>assert_initial( cut->read_instructions( 'OTHER' ) ).
   ENDMETHOD.
   METHOD only_own_access_point.
     cl_abap_unit_assert=>assert_initial( cut->read_all( 'OTHER' ) ).

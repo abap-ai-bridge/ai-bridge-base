@@ -33,7 +33,8 @@ CLASS zcl_aib_demo_setup IMPLEMENTATION.
   METHOD write_config.
     DATA fields TYPE STANDARD TABLE OF zaib_tool_field WITH EMPTY KEY.
     MODIFY zaib_access FROM @( VALUE #( access_id = 'DEMO' status = 'R' langu = 'E' calls_per_min = 30
-                                        description = 'Demo orders' ) ).
+                                        description = 'Demo orders'
+                                        instructions = `Every search needs a sold-to party. Ask for the number.` ) ).
     MODIFY zaib_toolset FROM @( VALUE #( toolset = 'DEMO' status = 'R' description = 'Demo orders' ) ).
     " INSERT, not MODIFY: the table has only key fields. An existing row just sets sy-subrc = 4.
     INSERT zaib_acc_toolset FROM @( VALUE #( access_id = 'DEMO' toolset = 'DEMO' ) ).

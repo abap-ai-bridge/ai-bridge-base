@@ -25,6 +25,9 @@ CLASS ltd_all IMPLEMENTATION.
       result = entry.
     ENDIF.
   ENDMETHOD.
+  METHOD zif_aib_catalog~read_instructions.
+    result = `Text for the model`.
+  ENDMETHOD.
   METHOD zif_aib_authorizer~may_use_tool.
     result = allowed.
   ENDMETHOD.
@@ -83,6 +86,7 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS call IMPORTING tool TYPE string DEFAULT `t` RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
     METHODS assert_hidden IMPORTING reason TYPE c.
     METHODS allowed FOR TESTING.
+    METHODS instructions FOR TESTING.
     METHODS no_role FOR TESTING.
     METHODS not_released FOR TESTING.
     METHODS access_not_released FOR TESTING.
@@ -112,6 +116,7 @@ CLASS ltcl_invoker IMPLEMENTATION.
   METHOD assert_hidden.
     " list and call must agree
     cl_abap_unit_assert=>assert_initial( cut->list( VALUE #( access_id = 'S' ) ) ).
+    cl_abap_unit_assert=>assert_initial( cut->get_instructions( VALUE #( access_id = 'S' ) ) ).
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'N' ).
     cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = reason ).
     cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
@@ -123,6 +128,10 @@ CLASS ltcl_invoker IMPLEMENTATION.
     " Audit is committed before the execution, then discard, write the end, commit
     cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXDES` ).
     cl_abap_unit_assert=>assert_equals( act = double->audit-row_count exp = 3 ).
+  ENDMETHOD.
+  METHOD instructions.
+    cl_abap_unit_assert=>assert_equals( act = cut->get_instructions( VALUE #( access_id = 'S' ) )
+                                        exp = `Text for the model` ).
   ENDMETHOD.
   METHOD no_role.
     double->allowed = abap_false.

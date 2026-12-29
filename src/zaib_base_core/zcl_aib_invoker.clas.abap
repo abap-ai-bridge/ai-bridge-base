@@ -68,6 +68,13 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
+  METHOD zif_aib_invoker~get_instructions.
+    " The text must not reveal an access point that the user cannot use
+    IF zif_aib_invoker~list( context ) IS NOT INITIAL.
+      result = catalog->read_instructions( context-access_id ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD zif_aib_invoker~call.
     DATA audit_entry TYPE zaib_audit.
     DATA verdict TYPE ty_check.

@@ -37,4 +37,7 @@ INTERFACE zif_aib_catalog PUBLIC.
     IMPORTING access_id     TYPE zaib_acc_toolset-access_id
               tool          TYPE string
     RETURNING VALUE(result) TYPE ty_entry.
+  METHODS read_instructions
+    IMPORTING access_id     TYPE zaib_access-access_id
+    RETURNING VALUE(result) TYPE string.
 ENDINTERFACE.

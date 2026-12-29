@@ -50,6 +50,12 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     READ TABLE complete( access_id = access_id rows = rows ) INTO result INDEX 1.
   ENDMETHOD.
 
+  METHOD zif_aib_catalog~read_instructions.
+    SELECT SINGLE instructions FROM zaib_access
+      WHERE access_id = @access_id
+      INTO @result.
+  ENDMETHOD.
+
   METHOD complete.
     DATA locks TYPE STANDARD TABLE OF zaib_lock WITH DEFAULT KEY.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
