@@ -3,12 +3,15 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_catalog.
     INTERFACES zif_aib_authorizer.
     INTERFACES zif_aib_factory.
+    INTERFACES zif_aib_limiter.
     INTERFACES zif_aib_audit.
     INTERFACES zif_aib_tx.
     INTERFACES zif_aib_tool.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
     DATA activity TYPE c LENGTH 2 VALUE '03'.
+    DATA limit_exceeded TYPE abap_bool.
+    DATA schema TYPE string VALUE `{}`.
     DATA mode TYPE string.
     DATA trace TYPE string.
     DATA audit TYPE zaib_audit.
@@ -28,6 +31,10 @@ CLASS ltd_all IMPLEMENTATION.
   METHOD zif_aib_factory~create.
     me->trace = trace && `C`.
     result = me.
+  ENDMETHOD.
+  METHOD zif_aib_limiter~exceeded.
+    me->trace = trace && `L`.
+    result = limit_exceeded.
   ENDMETHOD.
   METHOD zif_aib_audit~start.
     audit = entry.
@@ -50,7 +57,7 @@ CLASS ltd_all IMPLEMENTATION.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `View missing`.
     ENDIF.
     result-activity = activity.
-    result-input_schema = `{}`.
+    result-input_schema = schema.
   ENDMETHOD.
   METHOD zif_aib_tool~execute.
     me->trace = trace && `X`.
@@ -78,6 +85,12 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS allowed FOR TESTING.
     METHODS no_role FOR TESTING.
     METHODS not_released FOR TESTING.
+    METHODS access_not_released FOR TESTING.
+    METHODS toolset_not_released FOR TESTING.
+    METHODS deprecated_still_works FOR TESTING.
+    METHODS locked FOR TESTING.
+    METHODS too_many_calls FOR TESTING.
+    METHODS invalid_input FOR TESTING.
     METHODS write_tool FOR TESTING.
     METHODS broken_definition FOR TESTING.
     METHODS not_assigned FOR TESTING.
@@ -88,9 +101,10 @@ ENDCLASS.
 CLASS ltcl_invoker IMPLEMENTATION.
   METHOD setup.
     double = NEW #( ).
-    double->entry = VALUE #( tool_name = 't' toolset = 'S' status = 'R' ).
+    double->entry = VALUE #( tool_name = 't' toolset = 'S' status = 'R'
+                              access_status = 'R' toolset_status = 'R' ).
     cut = NEW zcl_aib_invoker( catalog = double authorizer = double factory = double
-                               audit = double tx = double ).
+                               limiter = double audit = double tx = double ).
   ENDMETHOD.
   METHOD call.
     result = cut->call( context = VALUE #( direction = 'I' access_id = 'S' ) tool = tool args_json = `{}` ).
@@ -107,7 +121,7 @@ CLASS ltcl_invoker IMPLEMENTATION.
     CLEAR double->trace.
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
     " Audit is committed before the execution, then discard, write the end, commit
-    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CASXDES` ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXDES` ).
     cl_abap_unit_assert=>assert_equals( act = double->audit-row_count exp = 3 ).
   ENDMETHOD.
   METHOD no_role.
@@ -118,6 +132,41 @@ CLASS ltcl_invoker IMPLEMENTATION.
   METHOD not_released.
     double->entry-status = 'D'.
     assert_hidden( '2' ).
+  ENDMETHOD.
+  METHOD access_not_released.
+    double->entry-access_status = 'D'.
+    assert_hidden( '2' ).
+  ENDMETHOD.
+  METHOD toolset_not_released.
+    double->entry-toolset_status = 'X'.
+    assert_hidden( '2' ).
+  ENDMETHOD.
+  METHOD deprecated_still_works.
+    double->entry-status = 'P'.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+  ENDMETHOD.
+  METHOD locked.
+    double->entry-is_locked = abap_true.
+    double->entry-lock_reason = 'incident'.
+    assert_hidden( 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-message exp = 'incident' ).
+    cl_abap_unit_assert=>assert_initial( call( )-message ). " the reason stays inside
+  ENDMETHOD.
+  METHOD too_many_calls.
+    double->limit_exceeded = abap_true.
+    DATA(outcome) = call( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'L' ).
+    cl_abap_unit_assert=>assert_not_initial( outcome-message ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = 'L' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLAES` ). " audited, not executed
+  ENDMETHOD.
+  METHOD invalid_input.
+    double->schema = `{"required":["id"]}`.
+    DATA(outcome) = call( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-message exp = `id is missing.` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-message exp = 'id is missing.' ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
   ENDMETHOD.
   METHOD write_tool.
     double->activity = '16'.

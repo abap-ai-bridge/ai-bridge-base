@@ -5,6 +5,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       success TYPE c LENGTH 1 VALUE 'S',
       error   TYPE c LENGTH 1 VALUE 'B', " input or business logic, the model may see the text
       unavail TYPE c LENGTH 1 VALUE 'N', " does not exist or not allowed
+      limit   TYPE c LENGTH 1 VALUE 'L', " too many calls, the model may see the text
       failure TYPE c LENGTH 1 VALUE 'X', " internal error, only a reference is returned
     END OF status.
   TYPES:

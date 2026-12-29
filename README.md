@@ -15,9 +15,20 @@ Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `
 
 Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.**
 
-## Planned for 0.1
+## What a call goes through
 
-Toolset and access point as objects of their own, immediate lock, rate limit, descriptions per language. Only reading tools. Writing tools and processes for outbound calls come with version 2.
+1. The tool must be assigned to the access point through a toolset (`ZAIB_ACCESS`, `ZAIB_ACC_TOOLSET`, `ZAIB_TOOLSET`, `ZAIB_TOOL`).
+2. Access point, toolset and tool must have status `R` (released) or `P` (deprecated, still works). `D` is a draft, `X` is removed.
+3. None of the three may be locked. A row in `ZAIB_LOCK` locks at once, deleting it unlocks: `OBJECT_KIND` is `A`, `S` or `T`.
+4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03.
+5. The user may call an access point `CALLS_PER_MIN` times a minute, 30 if the field is 0.
+6. The input must match the input schema of the tool.
+
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data, `5` no authorization, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+
+`ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user.
+
+Only reading tools for now. Writing tools and processes for outbound calls come with version 2. A maintenance app is planned, until then the tables are filled by a setup class.
 
 ## Installation
 

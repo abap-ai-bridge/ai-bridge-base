@@ -1,5 +1,5 @@
 "! Call chain: the same checks for list and call.
-"! Not yet: rate limit, locks, agent approval, confirmation, writing tools.
+"! Not yet: agent approval, confirmation, writing tools.
 CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_invoker.
@@ -7,8 +7,10 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS:
       BEGIN OF reason_code,
         access     TYPE c LENGTH 1 VALUE '1', " does not belong to this access point
-        status     TYPE c LENGTH 1 VALUE '2', " not released
+        status     TYPE c LENGTH 1 VALUE '2', " access point, toolset or tool not released
         channel    TYPE c LENGTH 1 VALUE '3', " writes data, not allowed yet
+        lock       TYPE c LENGTH 1 VALUE 'B', " access point, toolset or tool locked
+        limit      TYPE c LENGTH 1 VALUE 'L', " too many calls
         role       TYPE c LENGTH 1 VALUE '5', " no authorization
         definition TYPE c LENGTH 1 VALUE 'D', " configuration or view is broken
       END OF reason_code.
@@ -16,6 +18,7 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING catalog    TYPE REF TO zif_aib_catalog
                 authorizer TYPE REF TO zif_aib_authorizer
                 factory    TYPE REF TO zif_aib_factory
+                limiter    TYPE REF TO zif_aib_limiter
                 audit      TYPE REF TO zif_aib_audit
                 tx         TYPE REF TO zif_aib_tx.
   PRIVATE SECTION.
@@ -29,8 +32,12 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA catalog TYPE REF TO zif_aib_catalog.
     DATA authorizer    TYPE REF TO zif_aib_authorizer.
     DATA factory TYPE REF TO zif_aib_factory.
+    DATA limiter TYPE REF TO zif_aib_limiter.
     DATA audit   TYPE REF TO zif_aib_audit.
     DATA tx      TYPE REF TO zif_aib_tx.
+    METHODS is_usable
+      IMPORTING status        TYPE c
+      RETURNING VALUE(result) TYPE abap_bool.
     METHODS check
       IMPORTING entry         TYPE zif_aib_catalog=>ty_entry
       RETURNING VALUE(result) TYPE ty_check.
@@ -40,6 +47,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     me->catalog = catalog.
     me->authorizer    = authorizer.
     me->factory = factory.
+    me->limiter = limiter.
     me->audit   = audit.
     me->tx      = tx.
   ENDMETHOD.
@@ -65,6 +73,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     DATA verdict TYPE ty_check.
     DATA tool_result TYPE zif_aib_tool=>ty_result.
     DATA request TYPE zif_aib_tool=>ty_request.
+    DATA schema TYPE REF TO zcl_aib_schema.
     DATA log_message TYPE string.
     DATA tool_error TYPE REF TO zcx_aib_tool.
     DATA unexpected_error TYPE REF TO cx_root.
@@ -82,6 +91,12 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       verdict-reason = reason_code-access.
     ELSE.
       verdict = check( entry ).
+      " Only calls that would run count. The commit below releases the counter right away.
+      IF verdict-reason IS INITIAL
+          AND limiter->exceeded( access_id     = context-access_id
+                                 calls_per_min = entry-calls_per_min ) = abap_true.
+        verdict-reason = reason_code-limit.
+      ENDIF.
     ENDIF.
 
     " Commit the audit start. If the tool dumps, an entry without an end time remains.
@@ -98,6 +113,10 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
 
     IF verdict-reason IS NOT INITIAL.
       result-status = zif_aib_invoker=>status-unavail.
+      IF verdict-reason = reason_code-limit.
+        result-status = zif_aib_invoker=>status-limit.
+        result-message = `Too many calls, try again in a minute.`.
+      ENDIF.
       audit->finish( call_id = audit_entry-call_id outcome = result-status
                      message = verdict-message ).
       tx->save_log( ).
@@ -106,6 +125,9 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     tx->save_log( ).
 
     TRY.
+        schema = NEW zcl_aib_schema( ).
+        schema->check( schema_json = verdict-def-input_schema
+                       args_json   = args_json ).
         request-args_json = args_json.
         request-max_rows  = entry-max_rows.
         tool_result = verdict-tool->execute( request ).
@@ -131,10 +153,21 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     tx->save_log( ).
   ENDMETHOD.
 
+  METHOD is_usable.
+    result = boolc( status = zif_aib_catalog=>status-released OR status = zif_aib_catalog=>status-deprecated ).
+  ENDMETHOD.
+
   METHOD check.
     DATA unexpected_error TYPE REF TO cx_root.
-    IF entry-status <> 'R'.
+    IF is_usable( entry-access_status ) = abap_false
+        OR is_usable( entry-toolset_status ) = abap_false
+        OR is_usable( entry-status ) = abap_false.
       result-reason = reason_code-status.
+      RETURN.
+    ENDIF.
+    IF entry-is_locked = abap_true.
+      result-reason = reason_code-lock.
+      result-message = entry-lock_reason. " only for the audit
       RETURN.
     ENDIF.
     " Check the role first (activity 03), run code of the tool only afterwards

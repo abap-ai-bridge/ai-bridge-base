@@ -1,14 +1,31 @@
-"! Internal: the only read access to tools and assignments
+"! Internal: the only read access to access points, toolsets, tools and locks
 INTERFACE zif_aib_catalog PUBLIC.
+  CONSTANTS:
+    BEGIN OF status,
+      draft      TYPE c LENGTH 1 VALUE 'D',
+      released   TYPE c LENGTH 1 VALUE 'R',
+      deprecated TYPE c LENGTH 1 VALUE 'P', " still works
+      removed    TYPE c LENGTH 1 VALUE 'X',
+    END OF status,
+    BEGIN OF lock_kind,
+      access  TYPE c LENGTH 1 VALUE 'A',
+      toolset TYPE c LENGTH 1 VALUE 'S',
+      tool    TYPE c LENGTH 1 VALUE 'T',
+    END OF lock_kind.
   TYPES:
     BEGIN OF ty_entry,
-      tool_name   TYPE zaib_tool-tool_name,
-      toolset     TYPE zaib_tool-toolset,
-      class_name  TYPE zaib_tool-class_name,
-      source      TYPE zaib_tool-source,
-      status      TYPE zaib_tool-status,
-      max_rows    TYPE zaib_tool-max_rows,
-      description TYPE zaib_tool-description,
+      tool_name      TYPE zaib_tool-tool_name,
+      toolset        TYPE zaib_tool-toolset,
+      class_name     TYPE zaib_tool-class_name,
+      source         TYPE zaib_tool-source,
+      status         TYPE zaib_tool-status,
+      max_rows       TYPE zaib_tool-max_rows,
+      description    TYPE zaib_tool-description, " in the language of the access point, if there is one
+      access_status  TYPE zaib_access-status,
+      toolset_status TYPE zaib_toolset-status,
+      calls_per_min  TYPE zaib_access-calls_per_min,
+      is_locked      TYPE abap_bool,          " access point, toolset or tool
+      lock_reason    TYPE zaib_lock-reason,
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY.
   "! All tools of the access point by name, including unreleased ones

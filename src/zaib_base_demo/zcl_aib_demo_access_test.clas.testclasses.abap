@@ -26,7 +26,7 @@ CLASS ltcl_access_control IMPLEMENTATION.
   METHOD class_setup.
     cds_environment = cl_cds_test_environment=>create( i_for_entity = 'ZC_AIB_DEMOORDER' ).
     sql_environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
-      ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_TOOL' ) ( 'ZAIB_TOOL_FIELD' ) ) ).
+      ( 'ZAIB_ACCESS' ) ( 'ZAIB_TOOLSET' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_TOOL' ) ( 'ZAIB_TOOL_FIELD' ) ) ).
   ENDMETHOD.
   METHOD class_teardown.
     cds_environment->destroy( ).

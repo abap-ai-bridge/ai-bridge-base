@@ -30,6 +30,9 @@ CLASS zcl_aib_sd_setup IMPLEMENTATION.
 
   METHOD write_config.
     DATA fields TYPE STANDARD TABLE OF zaib_tool_field WITH EMPTY KEY.
+    MODIFY zaib_access FROM @( VALUE #( access_id = 'SALES' status = 'R' langu = 'E' calls_per_min = 30
+                                        description = 'Sales orders' ) ).
+    MODIFY zaib_toolset FROM @( VALUE #( toolset = 'SALES' status = 'R' description = 'Sales orders' ) ).
     " INSERT, not MODIFY: the table has only key fields. An existing row just sets sy-subrc = 4.
     INSERT zaib_acc_toolset FROM @( VALUE #( access_id = 'SALES' toolset = 'SALES' ) ).
     MODIFY zaib_tool FROM @( VALUE #(

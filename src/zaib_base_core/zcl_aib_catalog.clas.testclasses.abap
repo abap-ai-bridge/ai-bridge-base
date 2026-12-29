@@ -1,0 +1,110 @@
+CLASS ltcl_catalog DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
+  PRIVATE SECTION.
+    CLASS-DATA environment TYPE REF TO if_osql_test_environment.
+    DATA cut TYPE REF TO zif_aib_catalog.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS lock IMPORTING kind TYPE zaib_lock-object_kind name TYPE zaib_lock-object_name.
+    METHODS assert_locked IMPORTING exp TYPE abap_bool.
+    METHODS reads_status_and_limit FOR TESTING.
+    METHODS only_own_access_point FOR TESTING.
+    METHODS too_long_name FOR TESTING.
+    METHODS text_of_access_language FOR TESTING.
+    METHODS locks_access FOR TESTING.
+    METHODS locks_toolset FOR TESTING.
+    METHODS locks_tool FOR TESTING.
+    METHODS other_lock_has_no_effect FOR TESTING.
+ENDCLASS.
+CLASS ltcl_catalog IMPLEMENTATION.
+  METHOD class_setup.
+    environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
+      ( 'ZAIB_ACCESS' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_TOOLSET' )
+      ( 'ZAIB_TOOL' ) ( 'ZAIB_TOOL_TEXT' ) ( 'ZAIB_LOCK' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    DATA access TYPE zaib_access.
+    DATA assignment TYPE zaib_acc_toolset.
+    DATA toolset TYPE zaib_toolset.
+    DATA tool TYPE zaib_tool.
+    environment->clear_doubles( ).
+    access-access_id = 'ACC'.
+    access-status = 'R'.
+    access-langu = 'D'.
+    access-calls_per_min = 7.
+    INSERT zaib_access FROM @access.
+    assignment-access_id = 'ACC'.
+    assignment-toolset = 'SET'.
+    INSERT zaib_acc_toolset FROM @assignment.
+    toolset-toolset = 'SET'.
+    toolset-status = 'P'.
+    INSERT zaib_toolset FROM @toolset.
+    tool-tool_name = 'first'.
+    tool-toolset = 'SET'.
+    tool-status = 'R'.
+    tool-description = 'default text'.
+    INSERT zaib_tool FROM @tool.
+    cut = NEW zcl_aib_catalog( ).
+  ENDMETHOD.
+  METHOD lock.
+    DATA new_lock TYPE zaib_lock.
+    new_lock-object_kind = kind.
+    new_lock-object_name = name.
+    new_lock-reason = 'incident'.
+    INSERT zaib_lock FROM @new_lock.
+  ENDMETHOD.
+  METHOD assert_locked.
+    DATA(entry) = cut->read_one( access_id = 'ACC' tool = `first` ).
+    cl_abap_unit_assert=>assert_equals( act = entry-is_locked exp = exp ).
+    READ TABLE cut->read_all( 'ACC' ) INTO entry INDEX 1.
+    cl_abap_unit_assert=>assert_equals( act = entry-is_locked exp = exp ).
+  ENDMETHOD.
+  METHOD reads_status_and_limit.
+    DATA(entry) = cut->read_one( access_id = 'ACC' tool = `first` ).
+    cl_abap_unit_assert=>assert_equals( act = entry-access_status exp = 'R' ).
+    cl_abap_unit_assert=>assert_equals( act = entry-toolset_status exp = 'P' ).
+    cl_abap_unit_assert=>assert_equals( act = entry-calls_per_min exp = 7 ).
+    cl_abap_unit_assert=>assert_equals( act = entry-description exp = 'default text' ).
+  ENDMETHOD.
+  METHOD only_own_access_point.
+    cl_abap_unit_assert=>assert_initial( cut->read_all( 'OTHER' ) ).
+    cl_abap_unit_assert=>assert_initial( cut->read_one( access_id = 'OTHER' tool = `first` ) ).
+  ENDMETHOD.
+  METHOD too_long_name.
+    cl_abap_unit_assert=>assert_initial(
+      cut->read_one( access_id = 'ACC' tool = `first` && repeat( val = ` ` occ = 40 ) && `x` ) ).
+  ENDMETHOD.
+  METHOD text_of_access_language.
+    DATA text TYPE zaib_tool_text.
+    text-tool_name = 'first'.
+    text-langu = 'E'.
+    text-description = 'english'.
+    INSERT zaib_tool_text FROM @text.
+    text-langu = 'D'.
+    text-description = 'deutsch'.
+    INSERT zaib_tool_text FROM @text.
+    cl_abap_unit_assert=>assert_equals( act = lines( cut->read_all( 'ACC' ) ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = cut->read_one( access_id = 'ACC' tool = `first` )-description
+                                        exp = 'deutsch' ).
+  ENDMETHOD.
+  METHOD locks_access.
+    lock( kind = 'A' name = 'ACC' ).
+    assert_locked( abap_true ).
+  ENDMETHOD.
+  METHOD locks_toolset.
+    lock( kind = 'S' name = 'SET' ).
+    assert_locked( abap_true ).
+  ENDMETHOD.
+  METHOD locks_tool.
+    lock( kind = 'T' name = 'first' ).
+    assert_locked( abap_true ).
+  ENDMETHOD.
+  METHOD other_lock_has_no_effect.
+    lock( kind = 'T' name = 'SET' ).
+    lock( kind = 'A' name = 'OTHER' ).
+    assert_locked( abap_false ).
+  ENDMETHOD.
+ENDCLASS.
