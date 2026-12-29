@@ -11,25 +11,44 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
         required TYPE c LENGTH 1 VALUE 'R', " mandatory filter and output
         optional TYPE c LENGTH 1 VALUE 'O', " optional filter and output
       END OF field_role,
-      default_rows TYPE i VALUE 50.
+      BEGIN OF filter_kind, " initial = one value
+        range TYPE c LENGTH 1 VALUE 'R', " two inputs: <json_name>From and <json_name>To
+        list  TYPE c LENGTH 1 VALUE 'L', " array of values
+      END OF filter_kind,
+      default_rows TYPE i VALUE 50,
+      max_values   TYPE i VALUE 50.
     TYPES:
       BEGIN OF ty_field,
-        field_name TYPE zaib_tool_field-field_name,
-        json_name  TYPE zaib_tool_field-json_name,
-        role       TYPE zaib_tool_field-role,
-        is_alpha   TYPE zaib_tool_field-is_alpha,
-        text       TYPE zaib_tool_field-text,
-        kind       TYPE c LENGTH 1,
-        length     TYPE i,
-      END OF ty_field.
+        field_name  TYPE zaib_tool_field-field_name,
+        json_name   TYPE zaib_tool_field-json_name,
+        role        TYPE zaib_tool_field-role,
+        is_alpha    TYPE zaib_tool_field-is_alpha,
+        filter_kind TYPE zaib_tool_field-filter_kind,
+        text        TYPE zaib_tool_field-text,
+        kind        TYPE c LENGTH 1,
+        length      TYPE i,
+      END OF ty_field,
+      BEGIN OF ty_input,
+        name     TYPE string,
+        operator TYPE string,
+        field    TYPE ty_field,
+      END OF ty_input.
     DATA tool TYPE zaib_tool-tool_name.
     DATA source TYPE zaib_tool-source.
     DATA view_fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+    DATA inputs TYPE STANDARD TABLE OF ty_input WITH EMPTY KEY.
     DATA components TYPE cl_abap_structdescr=>component_table.
     "! Reads the fields and checks them against the view
     METHODS load RAISING zcx_aib_tool.
+    "! Derives the inputs from the fields with a role
+    METHODS load_inputs RAISING zcx_aib_tool.
     METHODS where
       IMPORTING args_json     TYPE string
+      RETURNING VALUE(result) TYPE string
+      RAISING   zcx_aib_tool.
+    METHODS literal
+      IMPORTING input         TYPE ty_input
+                node          TYPE zcl_aib_json=>ty_node
       RETURNING VALUE(result) TYPE string
       RAISING   zcx_aib_tool.
     "! Checks an input value and converts it to the database format
@@ -50,7 +69,7 @@ ENDCLASS.
 CLASS zcl_aib_tool_view IMPLEMENTATION.
   METHOD zif_aib_tool_config~configure.
     me->tool = tool.
-    me->source = source.
+    me->source = to_upper( source ).
   ENDMETHOD.
 
   METHOD zif_aib_tool~get_definition.
@@ -61,10 +80,15 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     LOOP AT view_fields INTO DATA(field).
       DATA(name) = zcl_aib_json=>quote( CONV #( field-json_name ) ).
       APPEND |{ name }:{ schema_type( field = field for_input = abap_false ) }| TO output_properties.
-      IF field-role IS NOT INITIAL.
-        APPEND |{ name }:{ schema_type( field = field for_input = abap_true ) }| TO input_properties.
+    ENDLOOP.
+    LOOP AT inputs INTO DATA(input).
+      name = zcl_aib_json=>quote( input-name ).
+      DATA(type) = schema_type( field = input-field for_input = abap_true ).
+      IF input-operator = `IN`.
+        type = |\{"type":"array","minItems":1,"maxItems":{ max_values },"items":{ type }\}|.
       ENDIF.
-      IF field-role = field_role-required.
+      APPEND |{ name }:{ type }| TO input_properties.
+      IF input-field-role = field_role-required.
         APPEND name TO required_names.
       ENDIF.
     ENDLOOP.
@@ -98,7 +122,16 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     DATA(max_rows) = COND i( WHEN request-max_rows > 0 THEN request-max_rows ELSE default_rows ).
     DATA(row_limit) = max_rows + 1.
 
-    SELECT (columns) FROM (source) WHERE (condition) ORDER BY (columns)
+    " The name must be exactly the dictionary type that load( ) found
+    DATA(view) = cl_abap_typedescr=>describe_by_name( source )->get_relative_name( ).
+    TRY.
+        DATA(checked_view) = cl_abap_dyn_prg=>check_whitelist_tab( val       = source
+                                                                   whitelist = VALUE #( ( view ) ) ).
+      CATCH cx_abap_not_in_whitelist INTO DATA(error).
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |View { source } not found.| previous = error ).
+    ENDTRY.
+
+    SELECT (columns) FROM (checked_view) WHERE (condition) ORDER BY (columns)
       INTO CORRESPONDING FIELDS OF TABLE @<rows> UP TO @row_limit ROWS.
 
     IF lines( <rows> ) > max_rows.
@@ -127,23 +160,39 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
         RAISE EXCEPTION NEW zcx_aib_tool( message = `The input is not a valid JSON object.` previous = error ).
     ENDTRY.
     LOOP AT args->children( ) INTO DATA(arg).
-      READ TABLE view_fields INTO DATA(field) WITH KEY json_name = arg-name.
-      IF sy-subrc <> 0 OR field-role IS INITIAL.
+      READ TABLE inputs INTO DATA(input) WITH KEY name = arg-name.
+      IF sy-subrc <> 0.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |Unknown filter: { arg-name }| ).
       ENDIF.
-      IF arg-kind <> zcl_aib_json=>node_kind-str OR arg-value IS INITIAL.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ arg-name }: non-empty text expected.| ).
+      IF input-operator <> `IN`.
+        APPEND |{ input-field-field_name } { input-operator } { literal( input = input node = arg ) }| TO conditions.
+        CONTINUE.
       ENDIF.
-      " The value is only used as an escaped literal in the condition
-      APPEND |{ field-field_name } = { cl_abap_dyn_prg=>quote( to_db( field = field
-                                                                      value = arg-value ) ) }| TO conditions.
+      DATA(values) = args->children( arg-id ).
+      IF arg-kind <> zcl_aib_json=>node_kind-array OR values IS INITIAL OR lines( values ) > max_values.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ arg-name }: list with 1 to { max_values } values expected.| ).
+      ENDIF.
+      DATA literals TYPE string_table.
+      CLEAR literals.
+      LOOP AT values INTO DATA(value).
+        APPEND literal( input = input node = value ) TO literals.
+      ENDLOOP.
+      APPEND |{ input-field-field_name } IN ( { concat_lines_of( table = literals sep = `, ` ) } )| TO conditions.
     ENDLOOP.
-    LOOP AT view_fields INTO field WHERE role = field_role-required.
-      IF args->child( name = CONV #( field-json_name ) )-id = 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Mandatory filter missing: { field-json_name }| ).
+    LOOP AT inputs INTO input WHERE field-role = field_role-required.
+      IF args->child( name = input-name )-id = 0.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |Mandatory filter missing: { input-name }| ).
       ENDIF.
     ENDLOOP.
     result = concat_lines_of( table = conditions sep = ` AND ` ).
+  ENDMETHOD.
+
+  METHOD literal.
+    IF node-kind <> zcl_aib_json=>node_kind-str OR node-value IS INITIAL.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ input-name }: non-empty text expected.| ).
+    ENDIF.
+    " The value is only used as an escaped literal in the condition
+    result = cl_abap_dyn_prg=>quote( to_db( field = input-field value = node-value ) ).
   ENDMETHOD.
 
   METHOD to_db.
@@ -218,7 +267,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     IF view_fields IS NOT INITIAL.
       RETURN.
     ENDIF.
-    SELECT FROM zaib_tool_field FIELDS field_name, json_name, role, is_alpha, text
+    SELECT FROM zaib_tool_field FIELDS field_name, json_name, role, is_alpha, filter_kind, text
       WHERE tool_name = @tool ORDER BY pos, field_name
       INTO CORRESPONDING FIELDS OF TABLE @configured.
     IF NOT line_exists( configured[ role = field_role-required ] ).
@@ -254,5 +303,29 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     ENDLOOP.
     view_fields = configured. " only now, otherwise a broken configuration would count as loaded on the second call
     components = new_components.
+    load_inputs( ).
+  ENDMETHOD.
+
+  METHOD load_inputs.
+    DATA new_inputs LIKE inputs.
+    LOOP AT view_fields INTO DATA(field) WHERE role IS NOT INITIAL.
+      CASE field-filter_kind.
+        WHEN filter_kind-range.
+          APPEND VALUE #( name = |{ field-json_name }From| operator = `>=` field = field ) TO new_inputs.
+          APPEND VALUE #( name = |{ field-json_name }To| operator = `<=` field = field ) TO new_inputs.
+        WHEN filter_kind-list.
+          APPEND VALUE #( name = field-json_name operator = `IN` field = field ) TO new_inputs.
+        WHEN OTHERS.
+          APPEND VALUE #( name = field-json_name operator = `=` field = field ) TO new_inputs.
+      ENDCASE.
+    ENDLOOP.
+    LOOP AT new_inputs INTO DATA(input).
+      DATA(position) = sy-tabix.
+      IF line_index( new_inputs[ name = input-name ] ) <> position.
+        CLEAR view_fields. " stays invalid on the next call
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |Input { input-name } is configured twice.| ).
+      ENDIF.
+    ENDLOOP.
+    inputs = new_inputs.
   ENDMETHOD.
 ENDCLASS.

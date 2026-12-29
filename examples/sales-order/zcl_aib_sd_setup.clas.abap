@@ -46,11 +46,11 @@ CLASS zcl_aib_sd_setup IMPLEMENTATION.
     fields = VALUE #( tool_name = tool_name
       ( pos = 1  field_name = 'SOLDTOPARTY' json_name = 'soldToParty' role = 'R' is_alpha = 'X'
         text = 'Number of the sold-to party' )
-      ( pos = 2  field_name = 'SALESORDER' json_name = 'salesOrder' role = 'O' is_alpha = 'X'
+      ( pos = 2  field_name = 'SALESORDER' json_name = 'salesOrder' role = 'O' is_alpha = 'X' filter_kind = 'L'
         text = 'Sales order number' )
       ( pos = 3  field_name = 'SALESORGANIZATION' json_name = 'salesOrganization' role = 'O'
         text = 'Sales organization' )
-      ( pos = 4  field_name = 'SALESORDERDATE' json_name = 'salesOrderDate' role = 'O'
+      ( pos = 4  field_name = 'SALESORDERDATE' json_name = 'salesOrderDate' role = 'O' filter_kind = 'R'
         text = 'Document date' )
       ( pos = 5  field_name = 'SALESORDERTYPE' json_name = 'salesOrderType'
         text = 'Sales order type, internal key' )

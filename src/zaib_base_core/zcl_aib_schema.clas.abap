@@ -1,5 +1,6 @@
 "! Checks a JSON input against the input schema of a tool, before the tool runs.
-"! Supports: type, required, properties, additionalProperties false, items, enum, minLength, maxLength.
+"! Supports: type, required, properties, additionalProperties false, items, minItems, maxItems,
+"! enum, minLength, maxLength.
 "! Other keywords are not checked, the tool has to do that itself.
 CLASS zcl_aib_schema DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
@@ -58,6 +59,7 @@ CLASS zcl_aib_schema IMPLEMENTATION.
     DATA allowed TYPE zcl_aib_json=>ty_node.
     DATA matches TYPE abap_bool.
     DATA index TYPE i.
+    DATA entries TYPE i.
 
     type = schema->child( parent_id = schema_id name = `type` ).
     IF type-kind = zcl_aib_json=>node_kind-array.
@@ -95,6 +97,15 @@ CLASS zcl_aib_schema IMPLEMENTATION.
       WHEN zcl_aib_json=>node_kind-str.
         check_text( schema_id = schema_id node = node path = path ).
       WHEN zcl_aib_json=>node_kind-array.
+        entries = lines( args->children( node-id ) ).
+        type = schema->child( parent_id = schema_id name = `minItems` ).
+        IF type-id <> 0 AND entries < type-value.
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ path }: at least { type-value } entries.|.
+        ENDIF.
+        type = schema->child( parent_id = schema_id name = `maxItems` ).
+        IF type-id <> 0 AND entries > type-value.
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ path }: at most { type-value } entries.|.
+        ENDIF.
         type = schema->child( parent_id = schema_id name = `items` ).
         IF type-kind = zcl_aib_json=>node_kind-object.
           LOOP AT args->children( node-id ) INTO allowed.

@@ -28,6 +28,8 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user.
 
+A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory filter, `O` for an optional one and empty for output only. `FILTER_KIND` is empty for one value, `R` for a range with the inputs `<name>From` and `<name>To`, `L` for a list of up to 50 values.
+
 Only reading tools for now. Writing tools and processes for outbound calls come with version 2. A maintenance app is planned, until then the tables are filled by a setup class.
 
 ## Installation

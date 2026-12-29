@@ -14,6 +14,7 @@ CLASS ltcl_schema DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINA
     METHODS text_length FOR TESTING.
     METHODS enumeration FOR TESTING.
     METHODS nested FOR TESTING.
+    METHODS number_of_entries FOR TESTING.
     METHODS broken_json FOR TESTING.
 ENDCLASS.
 CLASS ltcl_schema IMPLEMENTATION.
@@ -24,7 +25,7 @@ CLASS ltcl_schema IMPLEMENTATION.
       used_schema = `{"type":"object","additionalProperties":false,"required":["id"],"properties":{`
         && `"id":{"type":"string","minLength":2,"maxLength":4},"count":{"type":"integer"},`
         && `"note":{"type":["string","null"]},"kind":{"type":"string","enum":["A","B"]},`
-        && `"items":{"type":"array","items":{"type":"object","required":["pos"],`
+        && `"items":{"type":"array","minItems":1,"maxItems":2,"items":{"type":"object","required":["pos"],`
         && `"properties":{"pos":{"type":"number"}}}}}}`.
     ENDIF.
     TRY.
@@ -63,6 +64,12 @@ CLASS ltcl_schema IMPLEMENTATION.
   METHOD nested.
     cl_abap_unit_assert=>assert_equals( act = check( `{"id":"abc","items":[{"pos":1},{}]}` )
                                         exp = `items[2].pos is missing.` ).
+  ENDMETHOD.
+  METHOD number_of_entries.
+    cl_abap_unit_assert=>assert_equals( act = check( `{"id":"abc","items":[]}` )
+                                        exp = `items: at least 1 entries.` ).
+    cl_abap_unit_assert=>assert_equals( act = check( `{"id":"abc","items":[{"pos":1},{"pos":2},{"pos":3}]}` )
+                                        exp = `items: at most 2 entries.` ).
   ENDMETHOD.
   METHOD broken_json.
     cl_abap_unit_assert=>assert_equals( act = check( `[1]` ) exp = `The input is not a valid JSON object.` ).

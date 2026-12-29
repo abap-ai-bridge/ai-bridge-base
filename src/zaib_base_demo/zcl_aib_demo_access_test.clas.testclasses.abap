@@ -21,6 +21,11 @@ CLASS ltcl_access_control DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SH
     METHODS no_authorization FOR TESTING RAISING cx_static_check.
     METHODS wrong_activity FOR TESTING RAISING cx_static_check.
     METHODS filter_does_not_widen FOR TESTING RAISING cx_static_check.
+    METHODS date_range FOR TESTING RAISING cx_static_check.
+    METHODS list_of_orders FOR TESTING RAISING cx_static_check.
+    METHODS list_escapes_quotes FOR TESTING RAISING cx_static_check.
+    METHODS list_needs_values FOR TESTING.
+    METHODS schema_matches_filters FOR TESTING RAISING cx_static_check.
 ENDCLASS.
 CLASS ltcl_access_control IMPLEMENTATION.
   METHOD class_setup.
@@ -38,10 +43,10 @@ CLASS ltcl_access_control IMPLEMENTATION.
     cds_environment->get_access_control_double( )->disable_access_control( ).
     sql_environment->clear_doubles( ).
     " A sold-to party that the demo data does not have: real rows cannot make a test green
-    orders = VALUE #( sold_to_party = '0000000099' order_date = '20261201' net_amount = '10.00' currency = 'EUR'
-      ( sales_order = '0000000901' sales_org = '1000' )
-      ( sales_order = '0000000902' sales_org = '1000' )
-      ( sales_order = '0000000903' sales_org = '2000' ) ).
+    orders = VALUE #( sold_to_party = '0000000099' net_amount = '10.00' currency = 'EUR'
+      ( sales_order = '0000000901' sales_org = '1000' order_date = '20261101' )
+      ( sales_order = '0000000902' sales_org = '1000' order_date = '20261201' )
+      ( sales_order = '0000000903' sales_org = '2000' order_date = '20261215' ) ).
     cds_environment->insert_test_data( orders ).
     " Only now: rows written to the SQL doubles before the call above are gone after it
     NEW zcl_aib_demo_setup( )->write_config( ).
@@ -90,5 +95,44 @@ CLASS ltcl_access_control IMPLEMENTATION.
     grant( sales_org = `1000` ).
     DATA(result) = search( `{"soldToParty":"99","salesOrganization":"2000"}` ).
     cl_abap_unit_assert=>assert_equals( act = result-row_count exp = 0 ).
+  ENDMETHOD.
+  METHOD date_range.
+    DATA(result) = search( `{"soldToParty":"99","orderDateFrom":"2026-12-01","orderDateTo":"2026-12-14"}` ).
+    cl_abap_unit_assert=>assert_equals( act = result-row_count exp = 1 ).
+    cl_abap_unit_assert=>assert_char_cp( act = result-json exp = `*"902"*` ).
+    " Both ends belong to the range, one end is enough
+    cl_abap_unit_assert=>assert_equals( act = search( `{"soldToParty":"99","orderDateFrom":"2026-12-01"}` )-row_count
+                                        exp = 2 ).
+  ENDMETHOD.
+  METHOD list_of_orders.
+    DATA(result) = search( `{"soldToParty":"99","salesOrder":["901","903","17"]}` ).
+    cl_abap_unit_assert=>assert_equals( act = result-row_count exp = 2 ).
+    cl_abap_unit_assert=>assert_char_cp( act = result-json exp = `*"901"*"903"*` ).
+  ENDMETHOD.
+  METHOD list_escapes_quotes.
+    DATA(result) = search( `{"soldToParty":"99","salesOrder":["' OR 1=1"]}` ).
+    cl_abap_unit_assert=>assert_equals( act = result-row_count exp = 0 ).
+  ENDMETHOD.
+  METHOD list_needs_values.
+    TRY.
+        search( `{"soldToParty":"99","salesOrder":[]}` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>assert_char_cp( act = error->get_text( ) exp = `salesOrder: list*` ).
+    ENDTRY.
+  ENDMETHOD.
+  METHOD schema_matches_filters.
+    DATA(cut) = NEW zcl_aib_tool_view( ).
+    cut->zif_aib_tool_config~configure( tool = zcl_aib_demo_setup=>tool_name source = 'ZC_AIB_DEMOORDER' ).
+    DATA(schema) = cut->zif_aib_tool~get_definition( )-input_schema.
+    NEW zcl_aib_schema( )->check(
+      schema_json = schema
+      args_json   = `{"soldToParty":"99","orderDateFrom":"2026-12-01","salesOrder":["901"]}` ).
+    TRY.
+        NEW zcl_aib_schema( )->check( schema_json = schema args_json = `{"soldToParty":"99","orderDate":"2026-12-01"}` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `orderDate is unknown.` ).
+    ENDTRY.
   ENDMETHOD.
 ENDCLASS.

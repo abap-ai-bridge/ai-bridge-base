@@ -57,6 +57,9 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       RETURN.
     ENDIF.
     SELECT object_kind, object_name, reason FROM zaib_lock
+      WHERE ( object_kind = @zif_aib_catalog=>lock_kind-access AND object_name = @access_id )
+         OR object_kind = @zif_aib_catalog=>lock_kind-toolset
+         OR object_kind = @zif_aib_catalog=>lock_kind-tool
       ORDER BY object_kind, object_name
       INTO CORRESPONDING FIELDS OF TABLE @locks.
     LOOP AT rows INTO DATA(row).
