@@ -7,6 +7,10 @@ INTERFACE zif_aib_catalog PUBLIC.
       deprecated TYPE c LENGTH 1 VALUE 'P', " still works
       removed    TYPE c LENGTH 1 VALUE 'X',
     END OF status,
+    BEGIN OF kind,
+      server  TYPE c LENGTH 1 VALUE ' ', " MCP clients call in, tools come from toolsets
+      process TYPE c LENGTH 1 VALUE 'P', " ABAP calls a model, tools are assigned one by one
+    END OF kind,
     BEGIN OF lock_kind,
       access  TYPE c LENGTH 1 VALUE 'A',
       toolset TYPE c LENGTH 1 VALUE 'S',
@@ -21,14 +25,17 @@ INTERFACE zif_aib_catalog PUBLIC.
       status         TYPE zaib_tool-status,
       max_rows       TYPE zaib_tool-max_rows,
       description    TYPE zaib_tool-description, " in the language of the access point, if there is one
+      access_kind    TYPE zaib_access-kind,
       access_status  TYPE zaib_access-status,
       toolset_status TYPE zaib_toolset-status,
       calls_per_min  TYPE zaib_access-calls_per_min,
       may_write      TYPE abap_bool,          " the access point offers writing tools too
+      is_off         TYPE abap_bool,          " switched off for this process
       is_locked      TYPE abap_bool,          " access point, toolset or tool
       lock_reason    TYPE zaib_lock-reason,
     END OF ty_entry,
-    tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY.
+    tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
+    tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.
   "! All tools of the access point by name, including unreleased ones
   METHODS read_all
     IMPORTING access_id     TYPE zaib_acc_toolset-access_id
@@ -38,6 +45,10 @@ INTERFACE zif_aib_catalog PUBLIC.
     IMPORTING access_id     TYPE zaib_acc_toolset-access_id
               tool          TYPE string
     RETURNING VALUE(result) TYPE ty_entry.
+  "! Tools without which a process must not start, whether they can be used or not
+  METHODS read_mandatory
+    IMPORTING access_id     TYPE zaib_access-access_id
+    RETURNING VALUE(result) TYPE tt_tool_name.
   METHODS read_instructions
     IMPORTING access_id     TYPE zaib_access-access_id
     RETURNING VALUE(result) TYPE string.

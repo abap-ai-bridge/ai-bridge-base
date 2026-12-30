@@ -26,6 +26,9 @@ CLASS ltd_all IMPLEMENTATION.
       result = entry.
     ENDIF.
   ENDMETHOD.
+  METHOD zif_aib_catalog~read_mandatory.
+    RETURN.
+  ENDMETHOD.
   METHOD zif_aib_catalog~read_instructions.
     result = `Text for the model`.
   ENDMETHOD.
@@ -84,7 +87,9 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     DATA double TYPE REF TO ltd_all.
     DATA cut TYPE REF TO zif_aib_invoker.
     METHODS setup.
-    METHODS call IMPORTING tool TYPE string DEFAULT `t` RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
+    METHODS call IMPORTING tool          TYPE string DEFAULT `t`
+                           direction     TYPE c DEFAULT 'I'
+                 RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
     METHODS assert_hidden IMPORTING reason TYPE c.
     METHODS allowed FOR TESTING.
     METHODS instructions FOR TESTING.
@@ -105,6 +110,11 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS business_error FOR TESTING.
     METHODS crash_hides_text FOR TESTING.
     METHODS too_big FOR TESTING.
+    METHODS process_not_from_outside FOR TESTING.
+    METHODS server_not_outbound FOR TESTING.
+    METHODS process_outbound FOR TESTING.
+    METHODS process_tool_off FOR TESTING.
+    METHODS process_does_not_write FOR TESTING.
 ENDCLASS.
 CLASS ltcl_invoker IMPLEMENTATION.
   METHOD setup.
@@ -115,7 +125,7 @@ CLASS ltcl_invoker IMPLEMENTATION.
                                limiter = double audit = double tx = double ).
   ENDMETHOD.
   METHOD call.
-    result = cut->call( context = VALUE #( direction = 'I' access_id = 'S' ) tool = tool args_json = `{}` ).
+    result = cut->call( context = VALUE #( direction = direction access_id = 'S' ) tool = tool args_json = `{}` ).
   ENDMETHOD.
   METHOD assert_hidden.
     " list and call must agree
@@ -219,7 +229,7 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = double->audit-message exp = 'View missing' ).
   ENDMETHOD.
   METHOD not_assigned.
-    cl_abap_unit_assert=>assert_equals( act = call( `other` )-status exp = 'N' ).
+    cl_abap_unit_assert=>assert_equals( act = call( tool = `other` )-status exp = 'N' ).
     cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = '1' ).
   ENDMETHOD.
   METHOD business_error.
@@ -237,5 +247,32 @@ CLASS ltcl_invoker IMPLEMENTATION.
   METHOD too_big.
     double->mode = `big`.
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'B' ).
+  ENDMETHOD.
+  METHOD process_not_from_outside.
+    double->entry-access_kind = 'P'.
+    assert_hidden( 'K' ).
+  ENDMETHOD.
+  METHOD server_not_outbound.
+    cl_abap_unit_assert=>assert_initial( cut->list( VALUE #( direction = 'O' access_id = 'S' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = call( direction = 'O' )-status exp = 'N' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = 'K' ).
+  ENDMETHOD.
+  METHOD process_outbound.
+    double->entry-access_kind = 'P'.
+    cl_abap_unit_assert=>assert_equals( act = lines( cut->list( VALUE #( direction = 'O' access_id = 'S' ) ) ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = call( direction = 'O' )-status exp = 'S' ).
+  ENDMETHOD.
+  METHOD process_tool_off.
+    double->entry-access_kind = 'P'.
+    double->entry-is_off = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = call( direction = 'O' )-status exp = 'N' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = '4' ).
+  ENDMETHOD.
+  METHOD process_does_not_write.
+    double->entry-access_kind = 'P'.
+    double->entry-may_write = abap_true.
+    double->activity = '01'.
+    cl_abap_unit_assert=>assert_equals( act = call( direction = 'O' )-status exp = 'N' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = '3' ).
   ENDMETHOD.
 ENDCLASS.

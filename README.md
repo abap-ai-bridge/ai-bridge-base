@@ -16,22 +16,31 @@ Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `
 
 Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.** The maintenance app therefore only releases tools on views with `@AccessControl.authorizationCheck: #MANDATORY`: then the system refuses to read the view if the DCL is missing.
 
+## Servers and processes
+
+`KIND` of an access point decides who uses it:
+
+| `KIND` | Meaning | Tools come from |
+| --- | --- | --- |
+| empty | server, an MCP client calls in | all tools of its toolsets (`ZAIB_ACC_TOOLSET`) |
+| `P` | process, ABAP calls a language model and runs the tools itself, see `ai-bridge-agent` | single tools (`ZAIB_ACC_TOOL`) |
+
+A process cannot be reached from outside and a server cannot be used as a process. In `ZAIB_ACC_TOOL` a process only gets tools with `ENABLED = 'X'`. `MANDATORY = 'X'` marks a tool without which the process must not start. Processes only read for now: nobody would confirm a change.
+
 ## What a call goes through
 
-1. The tool must be assigned to the access point through a toolset (`ZAIB_ACCESS`, `ZAIB_ACC_TOOLSET`, `ZAIB_TOOLSET`, `ZAIB_TOOL`).
+1. The tool must be assigned to the access point through a toolset, or directly if it is a process (`ZAIB_ACCESS`, `ZAIB_ACC_TOOL`, `ZAIB_ACC_TOOLSET`, `ZAIB_TOOLSET`, `ZAIB_TOOL`).
 2. Access point, toolset and tool must have status `R` (released) or `P` (deprecated, still works). `D` is a draft, `X` is removed.
 3. None of the three may be locked. A row in `ZAIB_LOCK` locks at once, deleting it unlocks: `OBJECT_KIND` is `A`, `S` or `T`.
 4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03. A tool that writes also needs an access point with `MAY_WRITE = 'X'` and its own activity in `ZAIB_TOOL`: 01 for creating, 06 for deleting. MCP clients get every activity except 03 and 01 as destructive and can ask the person first.
 5. The user may call an access point `CALLS_PER_MIN` times a minute, 30 if the field is 0.
 6. The input must match the input schema of the tool.
 
-`ZAIB_AUDIT` gets a row for every call, also for rejected ones. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `5` no authorization, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user. `INSTRUCTIONS` of the access point is a text for the model about all its tools. Only users who may use at least one of them get it.
 
 A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory filter, `O` for an optional one and empty for output only. `FILTER_KIND` is empty for one value, `R` for a range with the inputs `<name>From` and `<name>To`, `L` for a list of up to 50 values.
-
-Only reading tools for now. Writing tools and processes for outbound calls come with version 2.
 
 ## Tools with their own code
 

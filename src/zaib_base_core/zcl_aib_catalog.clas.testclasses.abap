@@ -16,11 +16,17 @@ CLASS ltcl_catalog DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS locks_toolset FOR TESTING.
     METHODS locks_tool FOR TESTING.
     METHODS other_lock_has_no_effect FOR TESTING.
+    METHODS make_process IMPORTING enabled TYPE abap_bool.
+    METHODS process_ignores_toolsets FOR TESTING.
+    METHODS process_has_single_tools FOR TESTING.
+    METHODS tool_switched_off FOR TESTING.
+    METHODS server_ignores_single_tools FOR TESTING.
+    METHODS mandatory_even_if_missing FOR TESTING.
 ENDCLASS.
 CLASS ltcl_catalog IMPLEMENTATION.
   METHOD class_setup.
     environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
-      ( 'ZAIB_ACCESS' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_TOOLSET' )
+      ( 'ZAIB_ACCESS' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_ACC_TOOL' ) ( 'ZAIB_TOOLSET' )
       ( 'ZAIB_TOOL' ) ( 'ZAIB_TOOL_TEXT' ) ( 'ZAIB_LOCK' ) ) ).
   ENDMETHOD.
   METHOD class_teardown.
@@ -112,5 +118,49 @@ CLASS ltcl_catalog IMPLEMENTATION.
     lock( kind = 'T' name = 'SET' ).
     lock( kind = 'A' name = 'OTHER' ).
     assert_locked( abap_false ).
+  ENDMETHOD.
+  METHOD make_process.
+    DATA assignment TYPE zaib_acc_tool.
+    UPDATE zaib_access SET kind = 'P' WHERE access_id = 'ACC'.
+    assignment-access_id = 'ACC'.
+    assignment-tool_name = 'first'.
+    assignment-enabled = enabled.
+    INSERT zaib_acc_tool FROM @assignment.
+  ENDMETHOD.
+  METHOD process_ignores_toolsets.
+    UPDATE zaib_access SET kind = 'P' WHERE access_id = 'ACC'.
+    cl_abap_unit_assert=>assert_initial( cut->read_all( 'ACC' ) ).
+    cl_abap_unit_assert=>assert_initial( cut->read_one( access_id = 'ACC' tool = `first` ) ).
+  ENDMETHOD.
+  METHOD process_has_single_tools.
+    make_process( abap_true ).
+    DATA(entries) = cut->read_all( 'ACC' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( entries ) exp = 1 ).
+    DATA(entry) = cut->read_one( access_id = 'ACC' tool = `first` ).
+    cl_abap_unit_assert=>assert_equals( act = entry-access_kind exp = 'P' ).
+    cl_abap_unit_assert=>assert_equals( act = entry-toolset exp = 'SET' ).
+    cl_abap_unit_assert=>assert_equals( act = entry-is_off exp = abap_false ).
+  ENDMETHOD.
+  METHOD tool_switched_off.
+    make_process( abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = cut->read_one( access_id = 'ACC' tool = `first` )-is_off
+                                        exp = abap_true ).
+  ENDMETHOD.
+  METHOD server_ignores_single_tools.
+    make_process( abap_true ).
+    UPDATE zaib_access SET kind = ' ' WHERE access_id = 'ACC'.
+    DATA(entries) = cut->read_all( 'ACC' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( entries ) exp = 1 ). " only through the toolset
+    cl_abap_unit_assert=>assert_equals( act = entries[ 1 ]-is_off exp = abap_false ).
+  ENDMETHOD.
+  METHOD mandatory_even_if_missing.
+    DATA assignment TYPE zaib_acc_tool.
+    make_process( abap_true ).
+    assignment-access_id = 'ACC'.
+    assignment-tool_name = 'does_not_exist'.
+    assignment-mandatory = abap_true.
+    INSERT zaib_acc_tool FROM @assignment.
+    cl_abap_unit_assert=>assert_equals( act = cut->read_mandatory( 'ACC' )
+                                        exp = VALUE zif_aib_catalog=>tt_tool_name( ( 'does_not_exist' ) ) ).
   ENDMETHOD.
 ENDCLASS.

@@ -1,4 +1,5 @@
 "! Call chain: the same checks for list and call.
+"! Inbound calls only reach servers, outbound calls only processes.
 "! A tool that writes needs an access point with MAY_WRITE and its own activity in ZAIB_TOOL.
 "! Not yet: agent approval, confirmation.
 CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
@@ -10,6 +11,8 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
         access     TYPE c LENGTH 1 VALUE '1', " does not belong to this access point
         status     TYPE c LENGTH 1 VALUE '2', " access point, toolset or tool not released
         channel    TYPE c LENGTH 1 VALUE '3', " writes data, not allowed at this access point
+        off        TYPE c LENGTH 1 VALUE '4', " switched off for this process
+        direction  TYPE c LENGTH 1 VALUE 'K', " process called from outside or server used as a process
         lock       TYPE c LENGTH 1 VALUE 'B', " access point, toolset or tool locked
         limit      TYPE c LENGTH 1 VALUE 'L', " too many calls
         role       TYPE c LENGTH 1 VALUE '5', " no authorization
@@ -40,7 +43,8 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING status        TYPE c
       RETURNING VALUE(result) TYPE abap_bool.
     METHODS check
-      IMPORTING entry         TYPE zif_aib_catalog=>ty_entry
+      IMPORTING context       TYPE zif_aib_invoker=>ty_context
+                entry         TYPE zif_aib_catalog=>ty_entry
       RETURNING VALUE(result) TYPE ty_check.
 ENDCLASS.
 CLASS zcl_aib_invoker IMPLEMENTATION.
@@ -56,7 +60,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
   METHOD zif_aib_invoker~list.
     DATA tool TYPE zif_aib_invoker=>ty_tool.
     LOOP AT catalog->read_all( context-access_id ) INTO DATA(entry).
-      DATA(verdict) = check( entry ).
+      DATA(verdict) = check( context = context entry = entry ).
       IF verdict-reason IS NOT INITIAL.
         CONTINUE.
       ENDIF.
@@ -100,7 +104,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     IF entry-tool_name IS INITIAL.
       verdict-reason = reason_code-access.
     ELSE.
-      verdict = check( entry ).
+      verdict = check( context = context entry = entry ).
       " Only calls that would run count. The commit below releases the counter right away.
       IF verdict-reason IS INITIAL
           AND limiter->exceeded( access_id     = context-access_id
@@ -171,10 +175,22 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
 
   METHOD check.
     DATA unexpected_error TYPE REF TO cx_root.
+    DATA expected_kind TYPE zaib_access-kind.
+    IF context-direction = zif_aib_invoker=>direction-outbound.
+      expected_kind = zif_aib_catalog=>kind-process.
+    ENDIF.
+    IF entry-access_kind <> expected_kind.
+      result-reason = reason_code-direction.
+      RETURN.
+    ENDIF.
     IF is_usable( entry-access_status ) = abap_false
         OR is_usable( entry-toolset_status ) = abap_false
         OR is_usable( entry-status ) = abap_false.
       result-reason = reason_code-status.
+      RETURN.
+    ENDIF.
+    IF entry-is_off = abap_true.
+      result-reason = reason_code-off.
       RETURN.
     ENDIF.
     IF entry-is_locked = abap_true.
@@ -200,7 +216,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     IF result-def-activity = zif_aib_tool=>activity_read.
       RETURN.
     ENDIF.
-    IF entry-may_write = abap_false.
+    " A process has nobody who confirms a change, so it only reads for now
+    IF entry-may_write = abap_false OR context-direction = zif_aib_invoker=>direction-outbound.
       result-reason = reason_code-channel.
     ELSEIF authorizer->may_use_tool( toolset  = entry-toolset
                                      tool     = entry-tool_name

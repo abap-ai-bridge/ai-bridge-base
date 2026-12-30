@@ -6,7 +6,8 @@ CLASS zcl_aib_catalog DEFINITION PUBLIC FINAL CREATE PUBLIC.
       BEGIN OF ty_row.
         INCLUDE TYPE zif_aib_catalog=>ty_entry.
     TYPES:
-        text TYPE zaib_tool_text-description,
+        text    TYPE zaib_tool_text-description,
+        enabled TYPE zaib_acc_tool-enabled,
       END OF ty_row,
       tt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
     "! Adds language and locks
@@ -19,16 +20,27 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
   METHOD zif_aib_catalog~read_all.
     DATA rows TYPE tt_row.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
-           a~status AS access_status, a~calls_per_min, a~may_write, s~status AS toolset_status,
-           x~description AS text
+           a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
+           s~status AS toolset_status, x~description AS text
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
         INNER JOIN zaib_tool AS t ON t~toolset = s~toolset
         LEFT OUTER JOIN zaib_tool_text AS x ON x~tool_name = t~tool_name AND x~langu = a~langu
-      WHERE a~access_id = @access_id
+      WHERE a~access_id = @access_id AND a~kind <> @zif_aib_catalog=>kind-process
       ORDER BY t~tool_name
       INTO CORRESPONDING FIELDS OF TABLE @rows.
+    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
+           a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
+           s~status AS toolset_status, z~enabled, x~description AS text
+      FROM zaib_access AS a
+        INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
+        INNER JOIN zaib_tool AS t ON t~tool_name = z~tool_name
+        INNER JOIN zaib_toolset AS s ON s~toolset = t~toolset
+        LEFT OUTER JOIN zaib_tool_text AS x ON x~tool_name = t~tool_name AND x~langu = a~langu
+      WHERE a~access_id = @access_id AND a~kind = @zif_aib_catalog=>kind-process
+      ORDER BY t~tool_name
+      APPENDING CORRESPONDING FIELDS OF TABLE @rows.
     result = complete( access_id = access_id rows = rows ).
   ENDMETHOD.
 
@@ -40,15 +52,27 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       RETURN. " too long: the truncated name could match a different tool
     ENDIF.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
-           a~status AS access_status, a~calls_per_min, a~may_write, s~status AS toolset_status,
-           x~description AS text
+           a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
+           s~status AS toolset_status, x~description AS text
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
         INNER JOIN zaib_tool AS t ON t~toolset = s~toolset
         LEFT OUTER JOIN zaib_tool_text AS x ON x~tool_name = t~tool_name AND x~langu = a~langu
-      WHERE a~access_id = @access_id AND t~tool_name = @tool_name
+      WHERE a~access_id = @access_id AND a~kind <> @zif_aib_catalog=>kind-process
+        AND t~tool_name = @tool_name
       INTO CORRESPONDING FIELDS OF TABLE @rows.
+    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
+           a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
+           s~status AS toolset_status, z~enabled, x~description AS text
+      FROM zaib_access AS a
+        INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
+        INNER JOIN zaib_tool AS t ON t~tool_name = z~tool_name
+        INNER JOIN zaib_toolset AS s ON s~toolset = t~toolset
+        LEFT OUTER JOIN zaib_tool_text AS x ON x~tool_name = t~tool_name AND x~langu = a~langu
+      WHERE a~access_id = @access_id AND a~kind = @zif_aib_catalog=>kind-process
+        AND t~tool_name = @tool_name
+      APPENDING CORRESPONDING FIELDS OF TABLE @rows.
     READ TABLE complete( access_id = access_id rows = rows ) INTO result INDEX 1.
   ENDMETHOD.
 
@@ -56,6 +80,14 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     SELECT SINGLE instructions FROM zaib_access
       WHERE access_id = @access_id
       INTO @result.
+  ENDMETHOD.
+
+  METHOD zif_aib_catalog~read_mandatory.
+    SELECT z~tool_name FROM zaib_access AS a
+        INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
+      WHERE a~access_id = @access_id AND a~kind = @zif_aib_catalog=>kind-process AND z~mandatory = @abap_true
+      ORDER BY z~tool_name
+      INTO TABLE @result.
   ENDMETHOD.
 
   METHOD complete.
@@ -75,6 +107,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       IF row-text IS NOT INITIAL.
         entry-description = row-text.
       ENDIF.
+      entry-is_off = boolc( row-access_kind = zif_aib_catalog=>kind-process AND row-enabled = abap_false ).
       CLEAR: entry-is_locked, entry-lock_reason.
       LOOP AT locks INTO DATA(lock).
         IF ( lock-object_kind = zif_aib_catalog=>lock_kind-access AND lock-object_name = access_id )

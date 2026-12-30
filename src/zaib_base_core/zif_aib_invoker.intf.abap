@@ -1,4 +1,4 @@
-"! The only way to a tool, for MCP and later for outbound agents
+"! The only way to a tool, for MCP servers and for outbound processes
 INTERFACE zif_aib_invoker PUBLIC.
   CONSTANTS:
     BEGIN OF status,
@@ -7,7 +7,11 @@ INTERFACE zif_aib_invoker PUBLIC.
       unavail TYPE c LENGTH 1 VALUE 'N', " does not exist or not allowed
       limit   TYPE c LENGTH 1 VALUE 'L', " too many calls, the model may see the text
       failure TYPE c LENGTH 1 VALUE 'X', " internal error, only a reference is returned
-    END OF status.
+    END OF status,
+    BEGIN OF direction,
+      inbound  TYPE c LENGTH 1 VALUE 'I', " an MCP client calls a server
+      outbound TYPE c LENGTH 1 VALUE 'O', " an ABAP process uses the tools itself
+    END OF direction.
   TYPES:
     BEGIN OF ty_context,
       direction TYPE c LENGTH 1,         " I inbound, O outbound
