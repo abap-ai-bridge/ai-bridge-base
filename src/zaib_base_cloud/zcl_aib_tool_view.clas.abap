@@ -5,6 +5,17 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_tool.
     INTERFACES zif_aib_tool_config.
+    TYPES tt_config TYPE STANDARD TABLE OF zaib_tool_field WITH EMPTY KEY.
+    "! Checks fields that are not saved yet
+    METHODS check
+      IMPORTING source TYPE zaib_tool-source
+                fields TYPE tt_config
+      RAISING   zcx_aib_tool.
+    "! All fields of a view that a tool can return, as output fields
+    METHODS propose_fields
+      IMPORTING source        TYPE zaib_tool-source
+      RETURNING VALUE(result) TYPE tt_config
+      RAISING   zcx_aib_tool.
   PRIVATE SECTION.
     CONSTANTS:
       BEGIN OF field_role,
@@ -40,6 +51,12 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA components TYPE cl_abap_structdescr=>component_table.
     "! Reads the fields and checks them against the view
     METHODS load RAISING zcx_aib_tool.
+    METHODS load_fields
+      IMPORTING config TYPE tt_config
+      RAISING   zcx_aib_tool.
+    METHODS view_components
+      RETURNING VALUE(result) TYPE cl_abap_structdescr=>component_table
+      RAISING   zcx_aib_tool.
     "! Derives the inputs from the fields with a role
     METHODS load_inputs RAISING zcx_aib_tool.
     METHODS where
@@ -259,20 +276,37 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     result = |\{{ result },"description":{ zcl_aib_json=>quote( CONV #( field-text ) ) }\}|.
   ENDMETHOD.
 
+  METHOD check.
+    CLEAR: view_fields, inputs, components.
+    me->source = to_upper( source ).
+    load_fields( fields ).
+  ENDMETHOD.
+
+  METHOD propose_fields.
+    me->source = to_upper( source ).
+    LOOP AT view_components( ) INTO DATA(component).
+      CASE component-type->type_kind.
+        WHEN cl_abap_typedescr=>typekind_char OR cl_abap_typedescr=>typekind_num OR cl_abap_typedescr=>typekind_date
+            OR cl_abap_typedescr=>typekind_packed OR cl_abap_typedescr=>typekind_int.
+          APPEND VALUE #( field_name = component-name
+                          pos        = 10 * ( lines( result ) + 1 )
+                          json_name  = to_mixed( val = component-name case = 'a' ) ) TO result.
+      ENDCASE.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD load.
-    DATA type_descr TYPE REF TO cl_abap_typedescr.
-    DATA view_descr TYPE REF TO cl_abap_structdescr.
-    DATA configured LIKE view_fields.
-    DATA new_components LIKE components.
+    DATA config TYPE tt_config.
     IF view_fields IS NOT INITIAL.
       RETURN.
     ENDIF.
-    SELECT FROM zaib_tool_field FIELDS field_name, json_name, role, is_alpha, filter_kind, text
-      WHERE tool_name = @tool ORDER BY pos, field_name
-      INTO CORRESPONDING FIELDS OF TABLE @configured.
-    IF NOT line_exists( configured[ role = field_role-required ] ).
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `No mandatory filter configured.` ).
-    ENDIF.
+    SELECT FROM zaib_tool_field FIELDS * WHERE tool_name = @tool ORDER BY pos, field_name INTO TABLE @config.
+    load_fields( config ).
+  ENDMETHOD.
+
+  METHOD view_components.
+    DATA type_descr TYPE REF TO cl_abap_typedescr.
+    DATA view_descr TYPE REF TO cl_abap_structdescr.
     cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = source
                                          RECEIVING  p_descr_ref    = type_descr
                                          EXCEPTIONS type_not_found = 1 ).
@@ -280,9 +314,24 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
       RAISE EXCEPTION NEW zcx_aib_tool( message = |View { source } not found.| ).
     ENDIF.
     view_descr ?= type_descr.
-    DATA(view_components) = view_descr->get_components( ).
+    result = view_descr->get_components( ).
+  ENDMETHOD.
+
+  METHOD load_fields.
+    DATA configured LIKE view_fields.
+    DATA new_components LIKE components.
+    configured = CORRESPONDING #( config ).
+    IF NOT line_exists( configured[ role = field_role-required ] ).
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `No mandatory filter configured.` ).
+    ENDIF.
+    DATA(all_components) = view_components( ).
     LOOP AT configured ASSIGNING FIELD-SYMBOL(<field>).
-      READ TABLE view_components INTO DATA(component) WITH KEY name = <field>-field_name.
+      <field>-field_name = to_upper( <field>-field_name ).
+      READ TABLE new_components WITH KEY name = <field>-field_name TRANSPORTING NO FIELDS.
+      IF sy-subrc = 0.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { <field>-field_name } is configured twice.| ).
+      ENDIF.
+      READ TABLE all_components INTO DATA(component) WITH KEY name = <field>-field_name.
       IF sy-subrc <> 0.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { <field>-field_name } is missing in the view.| ).
       ENDIF.

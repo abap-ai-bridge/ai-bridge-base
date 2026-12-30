@@ -9,11 +9,12 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | `ZAIB_BASE_JSON` | reading and writing JSON and UTF-8 |
 | `ZAIB_BASE_CORE` | catalog, authorization, call chain, audit |
 | `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
+| `ZAIB_BASE_ADMIN` | maintenance app for toolsets and tools (RAP, Fiori elements) |
 | `ZAIB_BASE_DEMO` | tool `demo_order_search` on its own demo table with DCL |
 
 Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax as the foundation for a later legacy package.
 
-Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.**
+Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.** The maintenance app therefore only releases tools on views with `@AccessControl.authorizationCheck: #MANDATORY`: then the system refuses to read the view if the DCL is missing.
 
 ## What a call goes through
 
@@ -30,7 +31,24 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 
 A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory filter, `O` for an optional one and empty for output only. `FILTER_KIND` is empty for one value, `R` for a range with the inputs `<name>From` and `<name>To`, `L` for a list of up to 50 values.
 
-Only reading tools for now. Writing tools and processes for outbound calls come with version 2. A maintenance app is planned, until then a setup class fills the tables. For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result, see [Your first own tool](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/first-tool.md).
+Only reading tools for now. Writing tools and processes for outbound calls come with version 2.
+
+## Maintenance app
+
+The app creates and changes toolsets and view tools with their fields. Access points, their toolsets, locks and texts per language still need a setup class or SE16.
+
+1. Open the service binding `ZUI_AIB_ADMIN_O4` in ADT. After an installation with abapGit choose *Publish* first.
+2. Select `Toolset` or `Tool` and choose *Preview*.
+3. Create a toolset and release it.
+4. Create a tool with toolset, CDS view and description, then *Add Fields of the View*. Give at least one field the role *Mandatory filter*, save and release.
+
+A new entry starts as a draft that no client sees. *Release* checks view, access control, fields and mandatory filter. A released tool is checked again with every change. Only entries in status draft can be deleted, a toolset only without tools.
+
+Maintenance needs `ZAIB_TOOL` with activity 02 for the toolset. The user only sees these toolsets and their tools.
+
+## Setup by class
+
+For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result, see [Your first own tool](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/first-tool.md).
 
 ## Installation
 
@@ -53,7 +71,7 @@ npm run lint   # package dependencies, ABAP Cloud, then the shared packages agai
 npm run unit   # ABAP Unit tests, transpiled to JavaScript, with SQLite
 ```
 
-GitHub Actions runs both on every push. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_DEMO_ACCESS_TEST` does it with simulated role authorizations.
+GitHub Actions runs both on every push. The maintenance app has its tests in `ZCL_AIB_ADMIN_TEST`, they need the system because of RAP. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_DEMO_ACCESS_TEST` does it with simulated role authorizations.
 
 ## Sales order example
 

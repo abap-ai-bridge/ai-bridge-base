@@ -9,7 +9,8 @@ const allowed = {
   zaib_base_json: /^$/,
   zaib_base_core: /^z(cl|cx)_aib_(json|utf8)$/,
   // Nothing in this repository knows MCP
-  zaib_base_cloud: /^(?!z.._aib_mcp)/,
+  zaib_base_cloud: /^(?!z.._aib_(mcp|admin|bp_))/,
+  zaib_base_admin: /^(?!z.._aib_mcp)/,
 };
 let errors = 0;
 for (const [name, pattern] of Object.entries(allowed)) {

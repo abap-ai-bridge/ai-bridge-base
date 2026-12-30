@@ -15,7 +15,9 @@
   },
   "rules": {
     "parser_error": true,
-    "check_syntax": true,
+    "check_syntax": {
+      "exclude": ["zcl_aib_bp_\\w+\\.clas\\.locals_imp\\.abap"]
+    },
     "unknown_types": true,
     "cloud_types": true,
     "xml_consistency": true,

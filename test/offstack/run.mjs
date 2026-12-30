@@ -13,8 +13,8 @@ rmSync(build, { recursive: true, force: true });
 mkdirSync(build);
 cpSync(join(root, "src"), join(build, "src"), {
   recursive: true,
-  // CDS, DCL and authorization objects cannot be transpiled
-  filter: (path) => basename(path) !== "zaib_base_demo" && !/\.(suso|auth)\.xml$/.test(path),
+  // CDS, DCL, RAP and authorization objects cannot be transpiled
+  filter: (path) => !["zaib_base_demo", "zaib_base_admin"].includes(basename(path)) && !/\.(suso|auth)\.xml$/.test(path),
 });
 cpSync(join(root, "test/offstack/setup.mjs"), join(build, "setup.mjs"));
 writeFileSync(join(build, "abap_transpile.json"), JSON.stringify({

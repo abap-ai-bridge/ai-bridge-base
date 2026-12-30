@@ -1,4 +1,4 @@
-@AccessControl.authorizationCheck: #CHECK
+@AccessControl.authorizationCheck: #MANDATORY
 @EndUserText.label: 'AI Bridge Example: Sales Orders'
 define view entity ZC_AIB_SalesOrder
   as select from I_SalesOrder

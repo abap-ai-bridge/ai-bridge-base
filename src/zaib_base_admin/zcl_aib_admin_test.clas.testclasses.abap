@@ -1,0 +1,267 @@
+"! From an empty configuration to a tool that answers, only with what the app offers.
+"! The tables are doubles, so nothing here touches the real configuration.
+CLASS ltcl_tool DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
+  PRIVATE SECTION.
+    CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.
+    CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS teardown.
+    METHODS create_tool
+      IMPORTING view TYPE zaib_tool-source DEFAULT 'ZC_AIB_DemoOrder'.
+    METHODS set_role
+      IMPORTING role TYPE zaib_tool_field-role.
+    METHODS release.
+    "! Empty if everything was saved
+    METHODS commit RETURNING VALUE(result) TYPE string.
+    METHODS released_tool.
+    METHODS status_in_db RETURNING VALUE(result) TYPE zaib_tool-status.
+    METHODS created_tool_answers FOR TESTING RAISING zcx_aib_tool.
+    METHODS starts_as_draft FOR TESTING.
+    METHODS release_needs_mandatory_filter FOR TESTING.
+    METHODS release_needs_access_control FOR TESTING.
+    METHODS released_tool_keeps_filter FOR TESTING.
+    METHODS filter_field_cannot_be_deleted FOR TESTING.
+    METHODS draft_is_checked_too FOR TESTING.
+    METHODS unknown_toolset FOR TESTING.
+    METHODS released_tool_is_not_deleted FOR TESTING.
+    METHODS deletes_draft_with_fields FOR TESTING.
+    METHODS view_fields_only_once FOR TESTING.
+ENDCLASS.
+CLASS ltcl_tool IMPLEMENTATION.
+  METHOD class_setup.
+    " RAP reads through the views, so their tables need doubles of the CDS test environment
+    cds_environment = cl_cds_test_environment=>create_for_multiple_cds( VALUE #(
+      ( i_for_entity = 'ZR_AIB_TOOLTP' ) ( i_for_entity = 'ZR_AIB_TOOLFIELDTP' )
+      ( i_for_entity = 'ZR_AIB_TOOLSETTP' ) ) ).
+    cds_environment->enable_double_redirection( ).
+    sql_environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
+      ( 'ZAIB_ACCESS' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_TOOL_TEXT' ) ( 'ZAIB_LOCK' )
+      ( 'ZAIB_D_TOOL' ) ( 'ZAIB_D_FIELD' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    sql_environment->destroy( ).
+    cds_environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    cds_environment->clear_doubles( ).
+    sql_environment->clear_doubles( ).
+    INSERT zaib_toolset FROM @( VALUE #( toolset = 'TEST' status = 'R' description = 'Test' ) ).
+  ENDMETHOD.
+  METHOD teardown.
+    ROLLBACK ENTITIES.
+  ENDMETHOD.
+  METHOD create_tool.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool CREATE FIELDS ( toolname toolset sourceview description )
+      WITH VALUE #( ( %cid = 'T' toolname = 'test_orders' toolset = 'TEST' sourceview = view description = 'Test' ) )
+      FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-tool ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE addviewfields FROM VALUE #( ( toolname = 'test_orders' ) )
+      FAILED failed.
+    cl_abap_unit_assert=>assert_initial( failed-tool ).
+  ENDMETHOD.
+  METHOD set_role.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY field UPDATE FIELDS ( fieldrole )
+      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' fieldrole = role ) )
+      FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-field ).
+  ENDMETHOD.
+  METHOD release.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE release FROM VALUE #( ( toolname = 'test_orders' ) )
+      FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-tool ).
+  ENDMETHOD.
+  METHOD commit.
+    COMMIT ENTITIES RESPONSE OF zr_aib_tooltp FAILED DATA(failed) REPORTED DATA(reported).
+    IF failed-tool IS INITIAL AND failed-field IS INITIAL.
+      RETURN.
+    ENDIF.
+    result = `failed`.
+    LOOP AT reported-tool INTO DATA(message) WHERE %msg IS BOUND.
+      result = message-%msg->if_message~get_text( ).
+    ENDLOOP.
+    ROLLBACK ENTITIES.
+  ENDMETHOD.
+  METHOD released_tool.
+    create_tool( ).
+    set_role( 'R' ).
+    release( ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+  ENDMETHOD.
+  METHOD status_in_db.
+    SELECT SINGLE FROM zaib_tool FIELDS status WHERE tool_name = 'test_orders' INTO @result.
+  ENDMETHOD.
+
+  METHOD created_tool_answers.
+    released_tool( ).
+    INSERT zaib_access FROM @( VALUE #( access_id = 'TEST' status = 'R' langu = 'E' ) ).
+    INSERT zaib_acc_toolset FROM @( VALUE #( access_id = 'TEST' toolset = 'TEST' ) ).
+    DATA catalog TYPE REF TO zif_aib_catalog.
+    DATA factory TYPE REF TO zif_aib_factory.
+    catalog = NEW zcl_aib_catalog( ).
+    factory = NEW zcl_aib_factory( ).
+    DATA(entry) = catalog->read_one( access_id = 'TEST' tool = `test_orders` ).
+    cl_abap_unit_assert=>assert_equals( act = entry-status exp = zif_aib_catalog=>status-released ).
+    DATA(tool) = factory->create( entry ).
+    cl_abap_unit_assert=>assert_char_cp( act = tool->get_definition( )-input_schema exp = `*"required":["soldtoparty"]*` ).
+    DATA(answer) = tool->execute( VALUE #( args_json = `{"soldtoparty":"nobody"}` max_rows = 5 ) ).
+    cl_abap_unit_assert=>assert_equals( act = answer-json exp = `{"rows":[],"truncated":false}` ).
+  ENDMETHOD.
+  METHOD starts_as_draft.
+    create_tool( ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    SELECT SINGLE FROM zaib_tool FIELDS status, class_name, max_rows, last_changed_by
+      WHERE tool_name = 'test_orders' INTO @DATA(tool).
+    cl_abap_unit_assert=>assert_equals( act = tool-status exp = zif_aib_catalog=>status-draft ).
+    cl_abap_unit_assert=>assert_equals( act = tool-class_name exp = 'ZCL_AIB_TOOL_VIEW' ).
+    cl_abap_unit_assert=>assert_equals( act = tool-max_rows exp = 50 ).
+    cl_abap_unit_assert=>assert_equals( act = tool-last_changed_by exp = sy-uname ).
+  ENDMETHOD.
+  METHOD release_needs_mandatory_filter.
+    create_tool( ).
+    release( ).
+    cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*mandatory filter*` ).
+    cl_abap_unit_assert=>assert_initial( status_in_db( ) ).
+  ENDMETHOD.
+  METHOD release_needs_access_control.
+    create_tool( 'ZAIB_DEMO_ORDER' ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY field UPDATE FIELDS ( fieldrole )
+      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SALES_ORDER' fieldrole = 'R' ) ).
+    release( ).
+    cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*needs an access control*` ).
+  ENDMETHOD.
+  METHOD released_tool_keeps_filter.
+    released_tool( ).
+    set_role( 'O' ).
+    cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*mandatory filter*` ).
+  ENDMETHOD.
+  METHOD filter_field_cannot_be_deleted.
+    released_tool( ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY field DELETE FROM VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*mandatory filter*` ).
+  ENDMETHOD.
+  METHOD draft_is_checked_too.
+    released_tool( ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE edit FROM VALUE #( ( %cid = 'E' toolname = 'test_orders' ) )
+      FAILED DATA(edit_failed).
+    cl_abap_unit_assert=>assert_initial( edit_failed-tool ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY field UPDATE FIELDS ( fieldrole )
+      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' %is_draft = '01' fieldrole = 'O' ) )
+      FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-tool ).
+    cl_abap_unit_assert=>assert_initial( failed-field ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE activate FROM VALUE #( ( %cid = 'A' toolname = 'test_orders' ) )
+      FAILED failed.
+    IF failed-tool IS INITIAL.
+      cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*mandatory filter*` ).
+    ENDIF.
+    SELECT SINGLE FROM zaib_tool_field FIELDS role
+      WHERE tool_name = 'test_orders' AND field_name = 'SOLDTOPARTY' INTO @DATA(role).
+    cl_abap_unit_assert=>assert_equals( act = role exp = 'R' ).
+  ENDMETHOD.
+  METHOD unknown_toolset.
+    DELETE FROM zaib_toolset WHERE toolset = 'TEST'.
+    create_tool( ).
+    cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `Toolset TEST does not exist*` ).
+  ENDMETHOD.
+  METHOD released_tool_is_not_deleted.
+    released_tool( ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool DELETE FROM VALUE #( ( toolname = 'test_orders' ) ) FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_not_initial( failed-tool ).
+  ENDMETHOD.
+  METHOD deletes_draft_with_fields.
+    create_tool( ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool DELETE FROM VALUE #( ( toolname = 'test_orders' ) ) FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-tool ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    SELECT COUNT(*) FROM zaib_tool_field WHERE tool_name = 'test_orders' INTO @DATA(count).
+    cl_abap_unit_assert=>assert_equals( act = count exp = 0 ).
+  ENDMETHOD.
+  METHOD view_fields_only_once.
+    create_tool( ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    SELECT COUNT(*) FROM zaib_tool_field WHERE tool_name = 'test_orders' INTO @DATA(before).
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE addviewfields FROM VALUE #( ( toolname = 'test_orders' ) ) FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-field ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    SELECT COUNT(*) FROM zaib_tool_field WHERE tool_name = 'test_orders' INTO @DATA(after).
+    cl_abap_unit_assert=>assert_not_initial( before ).
+    cl_abap_unit_assert=>assert_equals( act = after exp = before ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltcl_toolset DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
+  PRIVATE SECTION.
+    CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.
+    CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS teardown.
+    METHODS create
+      IMPORTING toolset       TYPE zaib_toolset-toolset
+      RETURNING VALUE(result) TYPE abap_bool.
+    METHODS creates_and_releases FOR TESTING.
+    METHODS lower_case_is_rejected FOR TESTING.
+    METHODS used_toolset_is_not_deleted FOR TESTING.
+ENDCLASS.
+CLASS ltcl_toolset IMPLEMENTATION.
+  METHOD class_setup.
+    cds_environment = cl_cds_test_environment=>create( i_for_entity = 'ZR_AIB_TOOLSETTP' ).
+    cds_environment->enable_double_redirection( ).
+    sql_environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
+      ( 'ZAIB_TOOL' ) ( 'ZAIB_D_TOOLSET' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    sql_environment->destroy( ).
+    cds_environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    cds_environment->clear_doubles( ).
+    sql_environment->clear_doubles( ).
+  ENDMETHOD.
+  METHOD teardown.
+    ROLLBACK ENTITIES.
+  ENDMETHOD.
+  METHOD create.
+    MODIFY ENTITIES OF zr_aib_toolsettp
+      ENTITY toolset CREATE FIELDS ( toolset description )
+      WITH VALUE #( ( %cid = 'S' toolset = toolset description = 'Test' ) )
+      ENTITY toolset EXECUTE release FROM VALUE #( ( %cid_ref = 'S' ) ).
+    COMMIT ENTITIES RESPONSE OF zr_aib_toolsettp FAILED DATA(failed).
+    result = xsdbool( failed-toolset IS INITIAL ).
+  ENDMETHOD.
+  METHOD creates_and_releases.
+    cl_abap_unit_assert=>assert_true( create( 'TEST' ) ).
+    SELECT SINGLE FROM zaib_toolset FIELDS status WHERE toolset = 'TEST' INTO @DATA(status).
+    cl_abap_unit_assert=>assert_equals( act = status exp = zif_aib_catalog=>status-released ).
+  ENDMETHOD.
+  METHOD lower_case_is_rejected.
+    cl_abap_unit_assert=>assert_false( create( 'Test' ) ).
+  ENDMETHOD.
+  METHOD used_toolset_is_not_deleted.
+    INSERT zaib_toolset FROM @( VALUE #( toolset = 'TEST' status = 'D' description = 'Test' ) ).
+    INSERT zaib_toolset FROM @( VALUE #( toolset = 'EMPTY' status = 'D' description = 'Test' ) ).
+    INSERT zaib_tool FROM @( VALUE #( tool_name = 'test_orders' toolset = 'TEST' ) ).
+    MODIFY ENTITIES OF zr_aib_toolsettp
+      ENTITY toolset DELETE FROM VALUE #( ( toolset = 'TEST' ) ) FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_not_initial( failed-toolset ).
+    MODIFY ENTITIES OF zr_aib_toolsettp
+      ENTITY toolset DELETE FROM VALUE #( ( toolset = 'EMPTY' ) ) FAILED failed.
+    cl_abap_unit_assert=>assert_initial( failed-toolset ).
+  ENDMETHOD.
+ENDCLASS.

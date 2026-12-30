@@ -1,4 +1,4 @@
-@AccessControl.authorizationCheck: #CHECK
+@AccessControl.authorizationCheck: #MANDATORY
 @EndUserText.label: 'AI Bridge Demo: Demo Orders'
 define view entity ZC_AIB_DemoOrder
   as select from zaib_demo_order
