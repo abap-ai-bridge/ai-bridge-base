@@ -57,7 +57,7 @@ GitHub Actions runs both on every push. DCL, client handling and real authorizat
 
 ## Sales order example
 
-`examples/sales-order` contains a tool on `I_SalesOrder`. It runs only on S/4HANA and is not installed. Create view, DCL and class in ADT, then start `ZCL_AIB_SD_SETUP` with F9.
+`examples/sales-order` contains a tool on `I_SalesOrder`. It is a template for S/4HANA: an ABAP trial has no `I_SalesOrder`, so it cannot be activated there, and it has not run in an S/4HANA system yet. It is not installed. Create view, DCL and class in ADT, then start `ZCL_AIB_SD_SETUP` with F9.
 
 ## License
 
