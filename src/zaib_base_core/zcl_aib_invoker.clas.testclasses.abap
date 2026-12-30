@@ -190,6 +190,11 @@ CLASS ltcl_invoker IMPLEMENTATION.
     double->entry-may_write = abap_true.
     DATA(tools) = cut->list( VALUE #( access_id = 'S' ) ).
     cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-read_only exp = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-destructive exp = abap_false ).
+    double->activity = '06'.
+    tools = cut->list( VALUE #( access_id = 'S' ) ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-destructive exp = abap_true ).
+    double->activity = '01'.
     CLEAR double->trace.
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
     " No discard: the last commit covers the data and the end of the audit entry

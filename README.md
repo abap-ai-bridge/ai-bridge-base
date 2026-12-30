@@ -20,7 +20,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 1. The tool must be assigned to the access point through a toolset (`ZAIB_ACCESS`, `ZAIB_ACC_TOOLSET`, `ZAIB_TOOLSET`, `ZAIB_TOOL`).
 2. Access point, toolset and tool must have status `R` (released) or `P` (deprecated, still works). `D` is a draft, `X` is removed.
 3. None of the three may be locked. A row in `ZAIB_LOCK` locks at once, deleting it unlocks: `OBJECT_KIND` is `A`, `S` or `T`.
-4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03. A tool that writes also needs an access point with `MAY_WRITE = 'X'` and its own activity in `ZAIB_TOOL`, for example 01.
+4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03. A tool that writes also needs an access point with `MAY_WRITE = 'X'` and its own activity in `ZAIB_TOOL`: 01 for creating, 06 for deleting. MCP clients get every activity except 03 and 01 as destructive and can ask the person first.
 5. The user may call an access point `CALLS_PER_MIN` times a minute, 30 if the field is 0.
 6. The input must match the input schema of the tool.
 

@@ -4,6 +4,7 @@
 INTERFACE zif_aib_tool PUBLIC.
   CONSTANTS activity_read TYPE c LENGTH 2 VALUE '03'.
   CONSTANTS activity_create TYPE c LENGTH 2 VALUE '01'.
+  CONSTANTS activity_delete TYPE c LENGTH 2 VALUE '06'.
   TYPES:
     BEGIN OF ty_definition,
       input_schema  TYPE string,

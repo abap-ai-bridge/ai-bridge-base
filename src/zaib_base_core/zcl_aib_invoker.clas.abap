@@ -65,6 +65,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       tool-input_schema  = verdict-def-input_schema.
       tool-output_schema = verdict-def-output_schema.
       tool-read_only     = boolc( verdict-def-activity = zif_aib_tool=>activity_read ).
+      tool-destructive   = boolc( verdict-def-activity <> zif_aib_tool=>activity_read
+                              AND verdict-def-activity <> zif_aib_tool=>activity_create ).
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.
