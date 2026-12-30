@@ -1,3 +1,75 @@
+"! Does ZCL_AIB_VIEW_SETUP register a tool so that it works, and leave everything else alone?
+CLASS ltcl_view_setup DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
+  PRIVATE SECTION.
+    CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS tool
+      IMPORTING field_name    TYPE string DEFAULT `SoldToParty`
+      RETURNING VALUE(result) TYPE zcl_aib_view_setup=>ty_tool.
+    METHODS status_of_tool RETURNING VALUE(result) TYPE zaib_tool-status.
+    METHODS registers_new_tool FOR TESTING.
+    METHODS keeps_access_point FOR TESTING.
+    METHODS second_run_replaces_fields FOR TESTING.
+    METHODS broken_tool_stays_draft FOR TESTING.
+    METHODS keeps_tool_of_other_toolset FOR TESTING.
+ENDCLASS.
+CLASS ltcl_view_setup IMPLEMENTATION.
+  METHOD class_setup.
+    sql_environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
+      ( 'ZAIB_ACCESS' ) ( 'ZAIB_TOOLSET' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_TOOL' ) ( 'ZAIB_TOOL_FIELD' )
+      ( 'ZAIB_TOOL_TEXT' ) ( 'ZAIB_LOCK' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    sql_environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    sql_environment->clear_doubles( ).
+  ENDMETHOD.
+  METHOD tool.
+    result = VALUE #( access_id = 'TEST' toolset = 'TEST' tool_name = 'test_orders' view = 'ZC_AIB_DemoOrder'
+                      description = 'Test'
+                      fields = VALUE #( ( field_name = field_name json_name = 'soldToParty' role = 'R' is_alpha = 'X' )
+                                        ( field_name = 'SalesOrder' json_name = 'salesOrder' ) ) ).
+  ENDMETHOD.
+  METHOD status_of_tool.
+    SELECT SINGLE FROM zaib_tool FIELDS status WHERE tool_name = 'test_orders' INTO @result.
+  ENDMETHOD.
+  METHOD registers_new_tool.
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( tool( ) )
+                                         exp = `test_orders is registered at access point TEST.*` ).
+    cl_abap_unit_assert=>assert_equals( act = status_of_tool( ) exp = zif_aib_catalog=>status-released ).
+  ENDMETHOD.
+  METHOD keeps_access_point.
+    INSERT zaib_access FROM @( VALUE #( access_id = 'TEST' status = 'D' calls_per_min = 5 ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( tool( ) )
+                                         exp = `*not released, nobody can call it.*` ).
+    SELECT SINGLE FROM zaib_access FIELDS calls_per_min WHERE access_id = 'TEST' INTO @DATA(calls_per_min).
+    cl_abap_unit_assert=>assert_equals( act = calls_per_min exp = 5 ).
+  ENDMETHOD.
+  METHOD second_run_replaces_fields.
+    DATA(cut) = NEW zcl_aib_view_setup( ).
+    cut->write( tool( ) ).
+    DATA(changed) = tool( ).
+    DELETE changed-fields INDEX 2.
+    cut->write( changed ).
+    SELECT COUNT(*) FROM zaib_tool_field WHERE tool_name = 'test_orders' INTO @DATA(count).
+    cl_abap_unit_assert=>assert_equals( act = count exp = 1 ).
+  ENDMETHOD.
+  METHOD broken_tool_stays_draft.
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( tool( `NoSuchField` ) )
+                                         exp = `ERROR, test_orders stays a draft: *NOSUCHFIELD*` ).
+    cl_abap_unit_assert=>assert_equals( act = status_of_tool( ) exp = zif_aib_catalog=>status-draft ).
+  ENDMETHOD.
+  METHOD keeps_tool_of_other_toolset.
+    INSERT zaib_tool FROM @( VALUE #( tool_name = 'test_orders' toolset = 'OTHER' class_name = 'ZCL_AIB_TOOL_VIEW'
+                                      status = 'P' ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( tool( ) )
+                                         exp = `ERROR, nothing written: *` ).
+    cl_abap_unit_assert=>assert_equals( act = status_of_tool( ) exp = zif_aib_catalog=>status-deprecated ).
+  ENDMETHOD.
+ENDCLASS.
 CLASS ltcl_access_control DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
   PRIVATE SECTION.
     CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.

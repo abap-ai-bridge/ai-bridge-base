@@ -2,7 +2,7 @@
 
 Lets AI clients use data of an ABAP system through tools, with authorization check and audit for every call. This repository knows no protocol. [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) puts an MCP server on top.
 
-**Status:** in development towards 0.1, not for production. The code comes from the [pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot), where it ran on ABAP Platform 2023. This repository itself has not been installed in a system yet.
+**Status:** in development towards 0.1, not for production. The code comes from the [pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot), where it ran on ABAP Platform 2023. Since December 2026 this repository runs on ABAP Platform 2023 too.
 
 | Package | Content |
 | --- | --- |
@@ -30,7 +30,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 
 A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory filter, `O` for an optional one and empty for output only. `FILTER_KIND` is empty for one value, `R` for a range with the inputs `<name>From` and `<name>To`, `L` for a list of up to 50 values.
 
-Only reading tools for now. Writing tools and processes for outbound calls come with version 2. A maintenance app is planned, until then the tables are filled by a setup class.
+Only reading tools for now. Writing tools and processes for outbound calls come with version 2. A maintenance app is planned, until then a setup class fills the tables. For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result, see [Your first own tool](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/first-tool.md).
 
 ## Installation
 

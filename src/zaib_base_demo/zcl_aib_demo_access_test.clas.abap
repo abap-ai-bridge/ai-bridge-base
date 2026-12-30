@@ -1,4 +1,4 @@
-"! Holds only a test: does the DCL filter in the dynamic SELECT of ZCL_AIB_TOOL_VIEW?
+"! Holds only tests: does the DCL filter in the dynamic SELECT of ZCL_AIB_TOOL_VIEW, does ZCL_AIB_VIEW_SETUP work?
 "! Runs only in the system. Orders, configuration and role authorizations are test doubles,
 "! so neither database rows nor PFCG roles of the current user play a part.
 CLASS zcl_aib_demo_access_test DEFINITION PUBLIC ABSTRACT FINAL CREATE PRIVATE.
