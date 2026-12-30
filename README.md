@@ -33,6 +33,17 @@ A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory
 
 Only reading tools for now. Writing tools and processes for outbound calls come with version 2.
 
+## Tools with their own code
+
+A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of them. Only a tool that does something else needs code, and **not one global class per tool**: one global class per business object or package holds its tools as local classes.
+
+1. The global class implements `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG`.
+2. Each tool is a local class that implements `ZIF_AIB_TOOL`.
+3. `CONFIGURE` creates the local class that belongs to `SOURCE`, the other two methods pass the call on. If `SOURCE` is unknown they raise `ZCX_AIB_TOOL`.
+4. In `ZAIB_TOOL` all tools have the same `CLASS_NAME` and a different `SOURCE`, for example `CREATE_ROLE`.
+
+`ZCL_AIB_USER_ADMIN_TOOLS` in [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) is the template with four tools.
+
 ## Maintenance app
 
 The app creates and changes toolsets and view tools with their fields. Access points, their toolsets, locks and texts per language still need a setup class or SE16.
@@ -48,7 +59,7 @@ Maintenance needs `ZAIB_TOOL` with activity 02 for the toolset. The user only se
 
 ## Setup by class
 
-For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result, see [Your first own tool](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/first-tool.md).
+For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result. One setup class can register any number of tools, see [Your first own tool](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/first-tool.md).
 
 ## Installation
 

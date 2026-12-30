@@ -37,8 +37,8 @@ annotate entity ZC_AIB_ToolTP with
          multiLineText: true }
   Description;
 
-  @EndUserText.label: 'CDS View'
-  @EndUserText.quickInfo: 'Only for tools that read a CDS view'
+  @EndUserText.label: 'CDS View or Tool Key'
+  @EndUserText.quickInfo: 'CDS view, or the key of the tool in its handler class'
   @UI: { lineItem: [ { position: 40, importance: #HIGH } ],
          identification: [ { position: 40 } ] }
   SourceView;
