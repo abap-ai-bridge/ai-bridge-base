@@ -14,6 +14,8 @@ CLASS ltcl_view_setup DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT 
     METHODS second_run_replaces_fields FOR TESTING.
     METHODS broken_tool_stays_draft FOR TESTING.
     METHODS keeps_tool_of_other_toolset FOR TESTING.
+    METHODS keeps_tool_of_other_view FOR TESTING.
+    METHODS rejects_placeholders FOR TESTING.
 ENDCLASS.
 CLASS ltcl_view_setup IMPLEMENTATION.
   METHOD class_setup.
@@ -68,6 +70,23 @@ CLASS ltcl_view_setup IMPLEMENTATION.
     cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( tool( ) )
                                          exp = `ERROR, nothing written: *` ).
     cl_abap_unit_assert=>assert_equals( act = status_of_tool( ) exp = zif_aib_catalog=>status-deprecated ).
+  ENDMETHOD.
+  METHOD keeps_tool_of_other_view.
+    INSERT zaib_tool FROM @( VALUE #( tool_name = 'test_orders' toolset = 'TEST' class_name = 'ZCL_AIB_TOOL_VIEW'
+                                      source = 'ZC_OTHER' status = 'P' ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( tool( ) )
+                                         exp = `ERROR, nothing written: *ZC_OTHER*` ).
+    cl_abap_unit_assert=>assert_equals( act = status_of_tool( ) exp = zif_aib_catalog=>status-deprecated ).
+  ENDMETHOD.
+  METHOD rejects_placeholders.
+    DATA(changed) = tool( ).
+    changed-access_id = 'TRAIN_##'.
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( changed )
+                                         exp = `ERROR, nothing written: Access point*` ).
+    changed = tool( ).
+    changed-tool_name = 'open_orders_##'.
+    cl_abap_unit_assert=>assert_char_cp( act = NEW zcl_aib_view_setup( )->write( changed )
+                                         exp = `ERROR, nothing written: Tool name*` ).
   ENDMETHOD.
 ENDCLASS.
 CLASS ltcl_access_control DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
