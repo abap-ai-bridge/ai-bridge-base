@@ -9,6 +9,7 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_tool.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
+    DATA denied_activity TYPE c LENGTH 2.
     DATA activity TYPE c LENGTH 2 VALUE '03'.
     DATA limit_exceeded TYPE abap_bool.
     DATA schema TYPE string VALUE `{}`.
@@ -29,7 +30,7 @@ CLASS ltd_all IMPLEMENTATION.
     result = `Text for the model`.
   ENDMETHOD.
   METHOD zif_aib_authorizer~may_use_tool.
-    result = allowed.
+    result = boolc( allowed = abap_true AND activity <> denied_activity ).
   ENDMETHOD.
   METHOD zif_aib_factory~create.
     me->trace = trace && `C`.
@@ -96,6 +97,9 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS too_many_calls FOR TESTING.
     METHODS invalid_input FOR TESTING.
     METHODS write_tool FOR TESTING.
+    METHODS write_allowed FOR TESTING.
+    METHODS write_without_activity FOR TESTING.
+    METHODS write_error_is_discarded FOR TESTING.
     METHODS broken_definition FOR TESTING.
     METHODS not_assigned FOR TESTING.
     METHODS business_error FOR TESTING.
@@ -180,6 +184,29 @@ CLASS ltcl_invoker IMPLEMENTATION.
   METHOD write_tool.
     double->activity = '16'.
     assert_hidden( '3' ).
+  ENDMETHOD.
+  METHOD write_allowed.
+    double->activity = '01'.
+    double->entry-may_write = abap_true.
+    DATA(tools) = cut->list( VALUE #( access_id = 'S' ) ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-read_only exp = abap_false ).
+    CLEAR double->trace.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    " No discard: the last commit covers the data and the end of the audit entry
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXES` ).
+  ENDMETHOD.
+  METHOD write_without_activity.
+    double->activity = '01'.
+    double->entry-may_write = abap_true.
+    double->denied_activity = '01'. " may still read
+    assert_hidden( '5' ).
+  ENDMETHOD.
+  METHOD write_error_is_discarded.
+    double->activity = '01'.
+    double->entry-may_write = abap_true.
+    double->mode = `business`.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXDES` ).
   ENDMETHOD.
   METHOD broken_definition.
     double->mode = `def`.

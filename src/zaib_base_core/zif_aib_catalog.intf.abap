@@ -24,6 +24,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       access_status  TYPE zaib_access-status,
       toolset_status TYPE zaib_toolset-status,
       calls_per_min  TYPE zaib_access-calls_per_min,
+      may_write      TYPE abap_bool,          " the access point offers writing tools too
       is_locked      TYPE abap_bool,          " access point, toolset or tool
       lock_reason    TYPE zaib_lock-reason,
     END OF ty_entry,

@@ -19,7 +19,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
   METHOD zif_aib_catalog~read_all.
     DATA rows TYPE tt_row.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
-           a~status AS access_status, a~calls_per_min, s~status AS toolset_status, x~description AS text
+           a~status AS access_status, a~calls_per_min, a~may_write, s~status AS toolset_status,
+           x~description AS text
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
@@ -39,7 +40,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       RETURN. " too long: the truncated name could match a different tool
     ENDIF.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
-           a~status AS access_status, a~calls_per_min, s~status AS toolset_status, x~description AS text
+           a~status AS access_status, a~calls_per_min, a~may_write, s~status AS toolset_status,
+           x~description AS text
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset

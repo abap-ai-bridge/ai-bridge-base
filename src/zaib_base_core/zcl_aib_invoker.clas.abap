@@ -1,5 +1,6 @@
 "! Call chain: the same checks for list and call.
-"! Not yet: agent approval, confirmation, writing tools.
+"! A tool that writes needs an access point with MAY_WRITE and its own activity in ZAIB_TOOL.
+"! Not yet: agent approval, confirmation.
 CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_invoker.
@@ -8,7 +9,7 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
       BEGIN OF reason_code,
         access     TYPE c LENGTH 1 VALUE '1', " does not belong to this access point
         status     TYPE c LENGTH 1 VALUE '2', " access point, toolset or tool not released
-        channel    TYPE c LENGTH 1 VALUE '3', " writes data, not allowed yet
+        channel    TYPE c LENGTH 1 VALUE '3', " writes data, not allowed at this access point
         lock       TYPE c LENGTH 1 VALUE 'B', " access point, toolset or tool locked
         limit      TYPE c LENGTH 1 VALUE 'L', " too many calls
         role       TYPE c LENGTH 1 VALUE '5', " no authorization
@@ -63,7 +64,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       tool-description   = entry-description.
       tool-input_schema  = verdict-def-input_schema.
       tool-output_schema = verdict-def-output_schema.
-      tool-read_only     = abap_true.
+      tool-read_only     = boolc( verdict-def-activity = zif_aib_tool=>activity_read ).
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.
@@ -152,7 +153,9 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         result-message = |Internal error, reference { audit_entry-call_id }.|.
         log_message    = unexpected_error->get_text( ).
     ENDTRY.
-    tx->discard( ). " reading tools leave nothing behind
+    IF result-status <> zif_aib_invoker=>status-success OR verdict-def-activity = zif_aib_tool=>activity_read.
+      tx->discard( ). " reading and failed tools leave nothing behind
+    ENDIF.
     audit->finish( call_id   = audit_entry-call_id
                    outcome   = result-status
                    row_count = tool_result-row_count
@@ -192,8 +195,15 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         result-message = unexpected_error->get_text( ).
         RETURN.
     ENDTRY.
-    IF result-def-activity <> zif_aib_tool=>activity_read.
+    IF result-def-activity = zif_aib_tool=>activity_read.
+      RETURN.
+    ENDIF.
+    IF entry-may_write = abap_false.
       result-reason = reason_code-channel.
+    ELSEIF authorizer->may_use_tool( toolset  = entry-toolset
+                                     tool     = entry-tool_name
+                                     activity = result-def-activity ) = abap_false.
+      result-reason = reason_code-role.
     ENDIF.
   ENDMETHOD.
 ENDCLASS.
