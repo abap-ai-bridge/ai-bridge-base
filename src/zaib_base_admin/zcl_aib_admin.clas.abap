@@ -19,6 +19,13 @@ CLASS zcl_aib_admin DEFINITION PUBLIC ABSTRACT FINAL.
     CLASS-METHODS why_not_tool
       IMPORTING tool_name     TYPE zaib_tool-tool_name
       RETURNING VALUE(result) TYPE string.
+    "! ZAIB_LOCK, separate from maintenance: locking in an emergency needs no other right.
+    "! Without a kind: is there anything the user may lock or unlock?
+    CLASS-METHODS may_lock
+      IMPORTING unlock        TYPE abap_bool DEFAULT abap_false
+                kind          TYPE zaib_lock-object_kind OPTIONAL
+                name          TYPE zaib_lock-object_name OPTIONAL
+      RETURNING VALUE(result) TYPE abap_bool.
     "! A view without access control shows all rows to every user. #MANDATORY makes the system refuse
     "! to read such a view, #CHECK does not. Tables have no annotation, so this also keeps them out.
     CLASS-METHODS is_protected
@@ -67,6 +74,28 @@ CLASS zcl_aib_admin IMPLEMENTATION.
     IF sy-subrc = 0 AND may_maintain( toolset ) = abap_false.
       result = not_allowed( toolset ).
     ENDIF.
+  ENDMETHOD.
+
+  METHOD may_lock.
+    DATA name_upper TYPE zaib_lock-object_name.
+    DATA activity TYPE c LENGTH 2 VALUE '05'.
+    IF unlock = abap_true.
+      activity = '95'.
+    ENDIF.
+    IF kind IS INITIAL.
+      AUTHORITY-CHECK OBJECT 'ZAIB_LOCK'
+        ID 'ZAIB_LKIN' DUMMY
+        ID 'ZAIB_LNAM' DUMMY
+        ID 'ACTVT'     FIELD activity.
+    ELSE.
+      " PFCG stores values in upper case, tool names are lower case
+      name_upper = to_upper( name ).
+      AUTHORITY-CHECK OBJECT 'ZAIB_LOCK'
+        ID 'ZAIB_LKIN' FIELD kind
+        ID 'ZAIB_LNAM' FIELD name_upper
+        ID 'ACTVT'     FIELD activity.
+    ENDIF.
+    result = xsdbool( sy-subrc = 0 ).
   ENDMETHOD.
 
   METHOD is_protected.

@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_SUSO" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <TOBJ>
+    <OBJCT>ZAIB_LOCK</OBJCT>
+    <FIEL1>ACTVT</FIEL1>
+    <FIEL2>ZAIB_LKIN</FIEL2>
+    <FIEL3>ZAIB_LNAM</FIEL3>
+    <OCLSS>CPAE</OCLSS>
+   </TOBJ>
+   <TOBJT>
+    <LANGU>E</LANGU>
+    <OBJECT>ZAIB_LOCK</OBJECT>
+    <TTEXT>AI Bridge: Lock and Unlock</TTEXT>
+   </TOBJT>
+   <TOBJVORFLG>
+    <OBJCT>ZAIB_LOCK</OBJCT>
+    <FLAG3>N</FLAG3>
+    <FLAG4>A</FLAG4>
+    <FLAG5>A</FLAG5>
+   </TOBJVORFLG>
+   <TACTZ>
+    <TACTZ>
+     <BROBJ>ZAIB_LOCK</BROBJ>
+     <ACTVT>03</ACTVT>
+    </TACTZ>
+    <TACTZ>
+     <BROBJ>ZAIB_LOCK</BROBJ>
+     <ACTVT>05</ACTVT>
+    </TACTZ>
+    <TACTZ>
+     <BROBJ>ZAIB_LOCK</BROBJ>
+     <ACTVT>95</ACTVT>
+    </TACTZ>
+   </TACTZ>
+   <ABAP_LANGUAGE_VERSION>5</ABAP_LANGUAGE_VERSION>
+  </asx:values>
+ </asx:abap>
+</abapGit>
