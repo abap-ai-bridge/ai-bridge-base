@@ -21,6 +21,10 @@ An AI client can use a tool only if tool, toolset and access point are all relea
 2. Select the entity `Toolset`, `Tool`, `AccessPoint` or `ObjectLock` and choose *Preview*. Each entity opens in its own browser page.
 3. Sign in and choose *Go* to load the list.
 
+![List of toolsets with the buttons for status, Create and Delete](images/toolset-list.png)
+
+To change an entry, open it with a click on its row and choose *Edit*. The buttons for the status are on the page of the entry. In the list they are active once you select a row.
+
 If the list stays empty, you probably lack the [authorization](#authorizations): the app only shows what you may maintain.
 
 ## Status
@@ -60,7 +64,9 @@ The view needs an access control (DCL) and `@AccessControl.authorizationCheck: #
    | Handler Class | keep `ZCL_AIB_TOOL_VIEW` for a CDS view |
    | Maximum Rows | limit for one call, 50 is the default |
 
-3. Choose *Add Fields of the View*. The app proposes all fields that are not in the list yet.
+3. Choose *Add Fields of the View*. The app adds all fields that are not in the list yet.
+
+   **For an existing tool choose *Edit* first.** Without it the fields are saved at once, and a released tool offers them to the AI immediately.
 4. Delete the fields that the AI must not see, and maintain the others:
 
    | Column | Meaning |
@@ -74,9 +80,15 @@ The view needs an access control (DCL) and `@AccessControl.authorizationCheck: #
 5. Give at least one field the role *Mandatory filter*. Without one the tool cannot be released, so that nobody can read the whole view.
 6. Save and choose *Release*. The app now checks view, access control and fields. Every later change of a released tool is checked again.
 
+The finished demo tool looks like this:
+
+![Tool demo_order_search with its header and seven fields](images/tool-detail.png)
+
 A tool with its own code has its class in *Handler Class* and its key in *CDS View or Tool Key*. It has no fields. See [Tools with their own code](../README.md#tools-with-their-own-code).
 
 ## Create an access point
+
+![List with two servers and one process](images/access-point-list.png)
 
 1. Open `AccessPoint` and choose *Create*.
 2. Choose the kind. **It cannot be changed after the first save.**
@@ -101,6 +113,14 @@ A tool with its own code has its class in *Handler Class* and its key in *CDS Vi
    - **Process:** add tools under *Tools (Process)* and set *Switched On*. *Mandatory* means that the process does not start if the user may not use this tool.
 5. Save and choose *Release*.
 
+A server with one toolset:
+
+![Access point DEMO of kind server with toolset DEMO](images/access-point-server.png)
+
+A process with one mandatory tool:
+
+![Access point DEMO_AGENT of kind process with tool demo_order_search](images/access-point-process.png)
+
 A process also needs a model and limits. Maintain them in the [app of ai-bridge-agent](https://github.com/abap-ai-bridge/ai-bridge-agent/blob/main/docs/maintenance-app.md).
 
 ## Lock something in an emergency
@@ -110,6 +130,8 @@ A lock works from the next call on, for all users. It needs no change of the loc
 1. Open `ObjectLock` and choose *Lock*.
 2. Choose the kind (access point, toolset or tool) and the name, and enter a reason.
 3. Confirm. The list shows who locked what, when and why.
+
+![Dialog Lock with kind, name and reason](images/lock-dialog.png)
 
 To unlock, select the row and choose *Unlock*.
 
@@ -126,6 +148,7 @@ Lock the smallest thing that solves the problem. Locking a toolset stops its too
 | lock | `ZAIB_LOCK` | 05 | kind and name |
 | unlock | `ZAIB_LOCK` | 95 | kind and name |
 
+- There is no right to only display. Except for locks, only users who may change an entry can see it.
 - In `ZAIB_LOCK` the kind is `A` access point, `S` toolset or `T` tool. Enter names in upper case, also those of tools.
 - Whoever locks also needs activity 03, otherwise they do not see the lock afterwards.
 - These authorizations are for maintenance only. To *use* a tool, a user needs `ZAIB_TOOL` with activity 03 for toolset and tool.
