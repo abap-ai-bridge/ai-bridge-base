@@ -9,6 +9,8 @@ define root view entity ZC_AIB_LockTP
       @ObjectModel.text.element: ['ObjectKindName']
   key ObjectKind,
   key ObjectName,
+      // needed by the inherited access condition
+      ObjectNameUpper,
       _Kind.ObjectKindName as ObjectKindName,
       Reason,
       LockedBy,

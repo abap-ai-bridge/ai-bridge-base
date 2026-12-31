@@ -38,5 +38,8 @@ annotate entity ZC_AIB_LockTP with
   LockedAt;
 
   @UI.hidden: true
+  ObjectNameUpper;
+
+  @UI.hidden: true
   ObjectKindName;
 }
