@@ -11,6 +11,7 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
 | `ZAIB_BASE_ADMIN` | maintenance app for toolsets, tools, access points and locks (RAP, Fiori elements) |
 | `ZAIB_BASE_DEMO` | tool `demo_order_search` on its own demo table with DCL |
+| `ZAIB_BASE_SCENARIO` | three [demo scenarios](docs/demo-scenarios.md) for presentations and training, nothing else uses this package |
 
 Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax as the foundation for a later legacy package.
 
@@ -101,6 +102,8 @@ Use the [abapgit-installation-kit](https://github.com/brandeis-consulting/abapgi
 
 For the demo tool start `ZCL_AIB_DEMO_SETUP` with F9 in ADT. It writes the configuration and four demo orders.
 
+Three larger [demo scenarios](docs/demo-scenarios.md) come with example questions and expected answers: several tools for one question, different answers depending on the authorizations, and a check that explains its result. Start `ZCL_AIB_SCENARIO_SETUP` with F9.
+
 ## Conventions
 
 - Tables, authorization objects and packages start with `ZAIB_`, CDS views with `ZI_AIB_`, `ZR_AIB_` or `ZC_AIB_`, classes with `ZCL_AIB_`, interfaces with `ZIF_AIB_`, exceptions with `ZCX_AIB_`.
@@ -116,7 +119,7 @@ npm run lint   # package dependencies, ABAP Cloud, then the shared packages agai
 npm run unit   # ABAP Unit tests, transpiled to JavaScript, with SQLite
 ```
 
-GitHub Actions runs both on every push. The maintenance app has its tests in `ZCL_AIB_ADMIN_TEST`, they need the system because of RAP. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_DEMO_ACCESS_TEST` does it with simulated role authorizations.
+GitHub Actions runs both on every push. The maintenance app has its tests in `ZCL_AIB_ADMIN_TEST`, they need the system because of RAP. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_DEMO_ACCESS_TEST` and `ZCL_AIB_SCENARIO_TEST` do it with simulated role authorizations.
 
 ## Sales order example
 

@@ -12,6 +12,7 @@
     <item>zaib_base_core/*</item>
     <item>zaib_base_demo/*</item>
     <item>zaib_base_json/*</item>
+    <item>zaib_base_scenario/*</item>
     <item>*.clas</item>
     <item>*.devc</item>
     <item>*.tabl</item>
