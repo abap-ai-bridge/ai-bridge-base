@@ -66,7 +66,7 @@ The view needs an access control (DCL) and `@AccessControl.authorizationCheck: #
 
 3. Choose *Add Fields of the View*. The app adds all fields that are not in the list yet.
 
-   **For an existing tool choose *Edit* first.** Without it the fields are saved at once, and a released tool offers them to the AI immediately.
+   The button only works in edit mode: for an existing tool choose *Edit* first, a new tool is already in edit mode. The AI gets the new fields after you save.
 4. Delete the fields that the AI must not see, and maintain the others:
 
    | Column | Meaning |
