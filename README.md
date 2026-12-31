@@ -26,7 +26,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) | tools for test users and roles, not for production | runs |
 | [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
 
-Next: complete the maintenance app (texts per language, audit, connections and processes of the agent). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
+Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
 
 ## Servers and processes
 
@@ -67,7 +67,7 @@ A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of t
 
 ## Maintenance app
 
-The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. It also locks and unlocks all three. For toolsets and tools the unit tests are green on ABAP Platform 2023, but nobody has worked with the user interface yet, and its import with abapGit into a new system is not tested. Access points and locks are new and have not run in a system yet. Texts per language still need a setup class or SE16.
+The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. It also locks and unlocks all three. The unit tests are green on ABAP Platform 2023, and access points and locks were also tried there with demo data. Not tested yet: the user interface in the browser, users with restricted authorizations, and the import with abapGit into a new system. Texts per language still need a setup class or SE16.
 
 1. Open the service binding `ZUI_AIB_ADMIN_O4` in ADT. After an installation with abapGit choose *Publish* first.
 2. Select `Toolset`, `Tool`, `AccessPoint` or `ObjectLock` and choose *Preview*.
