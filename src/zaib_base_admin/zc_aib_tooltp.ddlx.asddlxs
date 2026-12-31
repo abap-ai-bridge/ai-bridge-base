@@ -7,8 +7,8 @@
 annotate entity ZC_AIB_ToolTP with
 {
   @UI.facet: [ { id: 'General', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Tool', position: 10 },
-               { id: 'Fields', purpose: #STANDARD, type: #LINEITEM_REFERENCE, label: 'Fields', position: 20,
-                 targetElement: '_Field' } ]
+               { id: 'Fields', purpose: #STANDARD, type: #PRESENTATIONVARIANT_REFERENCE, label: 'Fields', position: 20,
+                 targetElement: '_Field', targetQualifier: 'ByPosition' } ]
   @EndUserText.label: 'Tool'
   @UI: { lineItem: [ { position: 10, importance: #HIGH },
                    { type: #FOR_ACTION, dataAction: 'release', label: 'Release' },

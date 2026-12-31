@@ -24,7 +24,8 @@ etag master LocalLastChangedAt
   action ( features : instance, authorization : update ) deprecate result [1] $self;
   action ( features : instance, authorization : update ) withdraw result [1] $self;
   action ( features : instance, authorization : update ) backToDraft result [1] $self;
-  action ( authorization : update ) addViewFields result [1] $self;
+  // Only in a draft: on the active tool all fields of the view would be offered to the AI at once
+  action ( features : instance, authorization : update ) addViewFields result [1] $self;
 
   determination setDefaults on modify { create; }
   validation validateTool on save { create; update; }

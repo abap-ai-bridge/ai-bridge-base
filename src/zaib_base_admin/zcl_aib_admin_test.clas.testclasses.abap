@@ -9,7 +9,16 @@ CLASS ltcl_tool DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS setup.
     METHODS teardown.
     METHODS create_tool
-      IMPORTING view TYPE zaib_tool-source DEFAULT 'ZC_AIB_DemoOrder'.
+      IMPORTING view        TYPE zaib_tool-source DEFAULT 'ZC_AIB_DemoOrder'
+                with_fields TYPE abap_bool DEFAULT abap_true
+      PREFERRED PARAMETER view.
+    METHODS edit.
+    METHODS add_view_fields
+      IMPORTING is_draft      TYPE abp_behv_flag
+      RETURNING VALUE(result) TYPE abap_bool.
+    METHODS count_fields
+      IMPORTING is_draft      TYPE abp_behv_flag
+      RETURNING VALUE(result) TYPE i.
     METHODS set_role
       IMPORTING role TYPE zaib_tool_field-role.
     METHODS release.
@@ -28,6 +37,7 @@ CLASS ltcl_tool DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS released_tool_is_not_deleted FOR TESTING.
     METHODS deletes_draft_with_fields FOR TESTING.
     METHODS view_fields_only_once FOR TESTING.
+    METHODS view_fields_only_in_draft FOR TESTING.
 ENDCLASS.
 CLASS ltcl_tool IMPLEMENTATION.
   METHOD class_setup.
@@ -58,10 +68,41 @@ CLASS ltcl_tool IMPLEMENTATION.
       WITH VALUE #( ( %cid = 'T' toolname = 'test_orders' toolset = 'TEST' sourceview = view description = 'Test' ) )
       FAILED DATA(failed).
     cl_abap_unit_assert=>assert_initial( failed-tool ).
+    IF with_fields = abap_false.
+      RETURN.
+    ENDIF.
+    TRY.
+        DATA(fields) = NEW zcl_aib_tool_view( )->propose_fields( view ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>fail( error->get_text( ) ).
+    ENDTRY.
     MODIFY ENTITIES OF zr_aib_tooltp
-      ENTITY tool EXECUTE addviewfields FROM VALUE #( ( toolname = 'test_orders' ) )
+      ENTITY tool CREATE BY \_field FIELDS ( fieldname jsonname )
+      WITH VALUE #( ( toolname = 'test_orders'
+                      %target  = VALUE #( FOR field IN fields
+                                          ( %cid      = field-field_name
+                                            fieldname = field-field_name
+                                            jsonname  = field-json_name ) ) ) )
       FAILED failed.
+    cl_abap_unit_assert=>assert_initial( failed-field ).
+  ENDMETHOD.
+  METHOD edit.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE edit FROM VALUE #( ( %cid = 'E' toolname = 'test_orders' ) )
+      FAILED DATA(failed).
     cl_abap_unit_assert=>assert_initial( failed-tool ).
+  ENDMETHOD.
+  METHOD add_view_fields.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool EXECUTE addviewfields FROM VALUE #( ( toolname = 'test_orders' %is_draft = is_draft ) )
+      FAILED DATA(failed).
+    result = xsdbool( failed-tool IS INITIAL AND failed-field IS INITIAL ).
+  ENDMETHOD.
+  METHOD count_fields.
+    READ ENTITIES OF zr_aib_tooltp
+      ENTITY tool BY \_field FIELDS ( fieldname )
+      WITH VALUE #( ( toolname = 'test_orders' %is_draft = is_draft ) ) RESULT DATA(fields).
+    result = lines( fields ).
   ENDMETHOD.
   METHOD set_role.
     MODIFY ENTITIES OF zr_aib_tooltp
@@ -149,10 +190,7 @@ CLASS ltcl_tool IMPLEMENTATION.
   ENDMETHOD.
   METHOD draft_is_checked_too.
     released_tool( ).
-    MODIFY ENTITIES OF zr_aib_tooltp
-      ENTITY tool EXECUTE edit FROM VALUE #( ( %cid = 'E' toolname = 'test_orders' ) )
-      FAILED DATA(edit_failed).
-    cl_abap_unit_assert=>assert_initial( edit_failed-tool ).
+    edit( ).
     MODIFY ENTITIES OF zr_aib_tooltp
       ENTITY field UPDATE FIELDS ( fieldrole )
       WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' %is_draft = '01' fieldrole = 'O' ) )
@@ -191,16 +229,27 @@ CLASS ltcl_tool IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = count exp = 0 ).
   ENDMETHOD.
   METHOD view_fields_only_once.
-    create_tool( ).
+    create_tool( with_fields = abap_false ).
     cl_abap_unit_assert=>assert_initial( commit( ) ).
-    SELECT COUNT(*) FROM zaib_tool_field WHERE tool_name = 'test_orders' INTO @DATA(before).
+    edit( ).
+    cl_abap_unit_assert=>assert_true( add_view_fields( if_abap_behv=>mk-on ) ).
+    DATA(before) = count_fields( if_abap_behv=>mk-on ).
+    cl_abap_unit_assert=>assert_not_initial( before ).
+    cl_abap_unit_assert=>assert_true( add_view_fields( if_abap_behv=>mk-on ) ).
+    cl_abap_unit_assert=>assert_equals( act = count_fields( if_abap_behv=>mk-on ) exp = before ).
+    " The active tool stays as it is until the draft is saved
+    cl_abap_unit_assert=>assert_equals( act = count_fields( if_abap_behv=>mk-off ) exp = 0 ).
+  ENDMETHOD.
+  METHOD view_fields_only_in_draft.
+    released_tool( ).
     MODIFY ENTITIES OF zr_aib_tooltp
-      ENTITY tool EXECUTE addviewfields FROM VALUE #( ( toolname = 'test_orders' ) ) FAILED DATA(failed).
+      ENTITY field DELETE FROM VALUE #( ( toolname = 'test_orders' fieldname = 'CURRENCY' ) )
+      FAILED DATA(failed).
     cl_abap_unit_assert=>assert_initial( failed-field ).
     cl_abap_unit_assert=>assert_initial( commit( ) ).
-    SELECT COUNT(*) FROM zaib_tool_field WHERE tool_name = 'test_orders' INTO @DATA(after).
-    cl_abap_unit_assert=>assert_not_initial( before ).
-    cl_abap_unit_assert=>assert_equals( act = after exp = before ).
+    DATA(before) = count_fields( if_abap_behv=>mk-off ).
+    cl_abap_unit_assert=>assert_false( add_view_fields( if_abap_behv=>mk-off ) ).
+    cl_abap_unit_assert=>assert_equals( act = count_fields( if_abap_behv=>mk-off ) exp = before ).
   ENDMETHOD.
 ENDCLASS.
 

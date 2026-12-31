@@ -75,7 +75,7 @@ The app creates and changes toolsets, view tools with their fields, and access p
 4. Create a tool with toolset, CDS view and description, then *Add Fields of the View*. Give at least one field the role *Mandatory filter*, save and release.
 5. Create an access point. A server gets toolsets, a process gets single tools that are switched on. Save and release. The kind cannot be changed after the first save.
 
-A new entry starts as a draft that no client sees. *Release* checks view, access control, fields and mandatory filter. A released tool is checked again with every change. Only entries in status draft can be deleted, a toolset only without tools and access points, a tool only if no process has it.
+A new entry starts as a draft that no client sees. *Release* checks view, access control, fields and mandatory filter. A released tool is checked again with every change. *Add Fields of the View* works only in edit mode, so nobody offers new fields to the AI without having seen them. Only entries in status draft can be deleted, a toolset only without tools and access points, a tool only if no process has it.
 
 | Who may change what | Authorization with activity 02 |
 | --- | --- |
