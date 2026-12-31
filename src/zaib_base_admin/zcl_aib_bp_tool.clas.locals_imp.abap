@@ -46,15 +46,23 @@ CLASS lhc_tool IMPLEMENTATION.
   METHOD get_instance_features.
     READ ENTITIES OF zr_aib_tooltp IN LOCAL MODE
       ENTITY tool FIELDS ( status ) WITH CORRESPONDING #( keys ) RESULT DATA(tools).
-    result = VALUE #( FOR tool IN tools LET s = tool-status status = zif_aib_catalog=>status
-                                            on = if_abap_behv=>fc-o-enabled off = if_abap_behv=>fc-o-disabled IN
-      ( %tky                = tool-%tky
+    LOOP AT tools INTO DATA(tool).
+      " The assignment would stay and give a new tool of the same name to the process at once
+      SELECT SINGLE FROM zaib_acc_tool FIELDS @abap_true WHERE tool_name = @tool-toolname INTO @DATA(is_assigned).
+      IF sy-subrc <> 0.
+        is_assigned = abap_false.
+      ENDIF.
+      APPEND VALUE #(
+        LET s = tool-status status = zif_aib_catalog=>status
+            on = if_abap_behv=>fc-o-enabled off = if_abap_behv=>fc-o-disabled IN
+        %tky                = tool-%tky
         " The name of a released tool stays taken: roles and clients still know it
-        %delete             = COND #( WHEN s = status-draft THEN on ELSE off )
+        %delete             = COND #( WHEN s = status-draft AND is_assigned = abap_false THEN on ELSE off )
         %action-release     = COND #( WHEN s = status-released THEN off ELSE on )
         %action-deprecate   = COND #( WHEN s = status-released THEN on ELSE off )
         %action-withdraw    = COND #( WHEN s = status-released OR s = status-deprecated THEN on ELSE off )
-        %action-backtodraft = COND #( WHEN s = status-draft THEN off ELSE on ) ) ).
+        %action-backtodraft = COND #( WHEN s = status-draft THEN off ELSE on ) ) TO result.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD precheck_create.
