@@ -12,7 +12,8 @@ define root view entity ZR_AIB_LockTP
       reason               as Reason,
       @Semantics.user.createdBy: true
       locked_by            as LockedBy,
+      // Only with this type the service shows a date and time and not a decimal number
       @Semantics.systemDateTime.createdAt: true
-      locked_at            as LockedAt,
+      cast( locked_at as abp_creation_tstmpl preserving type ) as LockedAt,
       _Kind
 }

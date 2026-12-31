@@ -3,7 +3,7 @@
                      typeNamePlural: 'Fields',
                      title: { type: #STANDARD, value: 'FieldName' },
                      description: { type: #STANDARD, value: 'FieldText' } },
-       presentationVariant: [ { sortOrder: [ { by: 'FieldPosition', direction: #ASC } ], visualizations: [ { type: #AS_LINEITEM } ] } ] }
+       presentationVariant: [ { qualifier: 'ByPosition', sortOrder: [ { by: 'FieldPosition', direction: #ASC } ], visualizations: [ { type: #AS_LINEITEM } ] } ] }
 annotate entity ZC_AIB_ToolFieldTP with
 {
   @UI.facet: [ { id: 'General', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Field', position: 10 } ]
@@ -39,7 +39,7 @@ annotate entity ZC_AIB_ToolFieldTP with
 
   @EndUserText.label: 'Leading Zeros'
   @EndUserText.quickInfo: 'Adds and removes leading zeros, for example of customer numbers'
-  @UI: { lineItem: [ { position: 60, importance: #HIGH } ],
+  @UI: { lineItem: [ { position: 60, importance: #HIGH, cssDefault.width: '8em' } ],
          identification: [ { position: 60 } ] }
   IsAlpha;
 

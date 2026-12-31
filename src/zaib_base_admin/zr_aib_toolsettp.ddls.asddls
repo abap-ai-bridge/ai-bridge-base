@@ -11,9 +11,10 @@ define root view entity ZR_AIB_ToolsetTP
       description           as Description,
       @Semantics.user.lastChangedBy: true
       last_changed_by       as LastChangedBy,
+      // Only with this type the service shows a date and time and not a decimal number
       @Semantics.systemDateTime.lastChangedAt: true
-      last_changed_at       as LastChangedAt,
+      cast( last_changed_at as abp_lastchange_tstmpl preserving type ) as LastChangedAt,
       @Semantics.systemDateTime.localInstanceLastChangedAt: true
-      local_last_changed_at as LocalLastChangedAt,
+      cast( local_last_changed_at as abp_locinst_lastchange_tstmpl preserving type ) as LocalLastChangedAt,
       _Status
 }
