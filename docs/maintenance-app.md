@@ -158,6 +158,7 @@ Lock the smallest thing that solves the problem. Locking a toolset stops its too
 | What you see | Reason and solution |
 | --- | --- |
 | The list is empty | Choose *Go*. If it stays empty, you may not maintain any entry, see [Authorizations](#authorizations) |
+| The list of locks still asks you to set filters after *Go* | There are no locks that you may see |
 | *Delete* is not available | The status is not Draft. Or a toolset still has tools or is assigned to an access point, or a tool is assigned to a process |
 | `No mandatory filter configured.` | Give at least one field the role *Mandatory filter* |
 | `... needs an access control and authorizationCheck #MANDATORY.` | Change the CDS view, then release the tool again |
