@@ -1,12 +1,12 @@
 @Metadata.layer: #CORE
-@UI: { headerInfo: { typeName: 'Lock',
+@UI: { headerInfo: { typeName: 'Object Lock',
                      typeNamePlural: 'Locks',
                      title: { type: #STANDARD, value: 'ObjectName' },
                      description: { type: #STANDARD, value: 'Reason' } },
        presentationVariant: [ { sortOrder: [ { by: 'LockedAt', direction: #DESC } ], visualizations: [ { type: #AS_LINEITEM } ] } ] }
 annotate entity ZC_AIB_LockTP with
 {
-  @UI.facet: [ { id: 'General', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Lock', position: 10 } ]
+  @UI.facet: [ { id: 'General', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Object Lock', position: 10 } ]
   @EndUserText.label: 'Kind'
   @UI: { lineItem: [ { position: 10, importance: #HIGH },
                    { type: #FOR_ACTION, dataAction: 'setLock', label: 'Lock' },

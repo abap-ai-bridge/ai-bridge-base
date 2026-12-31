@@ -69,7 +69,9 @@ A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of t
 
 Step-by-step guide for the people who maintain the settings: [docs/maintenance-app.md](docs/maintenance-app.md).
 
-The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. It also locks and unlocks all three. The unit tests are green on ABAP Platform 2023, and access points and locks were also tried there with demo data. Not tested yet: the user interface in the browser, users with restricted authorizations, and the import with abapGit into a new system. Texts per language still need a setup class or SE16.
+The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. It also locks and unlocks all three. The unit tests are green on ABAP Platform 2023, access points and locks were also tried there with demo data, and the user interface was checked in the browser. Not tested yet: users with restricted authorizations, and the import with abapGit into a new system. Tool descriptions per language still need a setup class or SE16.
+
+The labels are in English and German, the language of the logon decides. For all other languages the app is in English. Messages of the checks are in English only.
 
 1. Open the service binding `ZUI_AIB_ADMIN_O4` in ADT. After an installation with abapGit choose *Publish* first.
 2. Select `Toolset`, `Tool`, `AccessPoint` or `ObjectLock` and choose *Preview*.
