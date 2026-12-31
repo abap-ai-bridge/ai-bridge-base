@@ -61,7 +61,9 @@ CLASS lhc_tool IMPLEMENTATION.
         %action-release     = COND #( WHEN s = status-released THEN off ELSE on )
         %action-deprecate   = COND #( WHEN s = status-released THEN on ELSE off )
         %action-withdraw    = COND #( WHEN s = status-released OR s = status-deprecated THEN on ELSE off )
-        %action-backtodraft = COND #( WHEN s = status-draft THEN off ELSE on ) ) TO result.
+        %action-backtodraft = COND #( WHEN s = status-draft THEN off ELSE on )
+        " On the active tool the new fields would be offered to the AI at once, without a look at them
+        %action-addviewfields = COND #( WHEN tool-%is_draft = if_abap_behv=>mk-on THEN on ELSE off ) ) TO result.
     ENDLOOP.
   ENDMETHOD.
 
