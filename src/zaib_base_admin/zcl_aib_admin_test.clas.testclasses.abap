@@ -448,3 +448,113 @@ CLASS ltcl_access IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = count exp = 0 ).
   ENDMETHOD.
 ENDCLASS.
+
+"! The tester needs ZAIB_LOCK with activities 05 and 95 for all names
+CLASS ltcl_lock DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
+  PRIVATE SECTION.
+    CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.
+    CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS teardown.
+    "! Empty if everything was saved
+    METHODS lock
+      IMPORTING kind          TYPE zaib_lock-object_kind
+                name          TYPE zaib_lock-object_name
+                reason        TYPE zaib_lock-reason DEFAULT 'Test'
+      RETURNING VALUE(result) TYPE string.
+    METHODS tool_is_locked RETURNING VALUE(result) TYPE abap_bool.
+    METHODS tool_name_in_any_case FOR TESTING.
+    METHODS toolset_locks_its_tools FOR TESTING.
+    METHODS access_point FOR TESTING.
+    METHODS unknown_object FOR TESTING.
+    METHODS unknown_kind FOR TESTING.
+    METHODS reason_is_mandatory FOR TESTING.
+    METHODS only_once FOR TESTING.
+    METHODS unlock FOR TESTING.
+ENDCLASS.
+CLASS ltcl_lock IMPLEMENTATION.
+  METHOD class_setup.
+    cds_environment = cl_cds_test_environment=>create( i_for_entity = 'ZR_AIB_LOCKTP' ).
+    cds_environment->enable_double_redirection( ).
+    sql_environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
+      ( 'ZAIB_ACCESS' ) ( 'ZAIB_ACC_TOOLSET' ) ( 'ZAIB_ACC_TOOL' ) ( 'ZAIB_TOOLSET' ) ( 'ZAIB_TOOL' )
+      ( 'ZAIB_TOOL_TEXT' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    sql_environment->destroy( ).
+    cds_environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    cds_environment->clear_doubles( ).
+    sql_environment->clear_doubles( ).
+    INSERT zaib_access FROM @( VALUE #( access_id = 'TEST' status = 'R' ) ).
+    INSERT zaib_toolset FROM @( VALUE #( toolset = 'TEST' status = 'R' ) ).
+    INSERT zaib_acc_toolset FROM @( VALUE #( access_id = 'TEST' toolset = 'TEST' ) ).
+    INSERT zaib_tool FROM @( VALUE #( tool_name = 'test_orders' toolset = 'TEST' status = 'R' ) ).
+  ENDMETHOD.
+  METHOD teardown.
+    ROLLBACK ENTITIES.
+  ENDMETHOD.
+  METHOD lock.
+    MODIFY ENTITIES OF zr_aib_locktp
+      ENTITY objectlock EXECUTE setlock
+      FROM VALUE #( ( %cid = 'L' %param = VALUE #( objectkind = kind objectname = name reason = reason ) ) )
+      FAILED DATA(failed) REPORTED DATA(reported).
+    IF failed-objectlock IS INITIAL.
+      COMMIT ENTITIES RESPONSE OF zr_aib_locktp FAILED DATA(commit_failed).
+      result = COND #( WHEN commit_failed-objectlock IS NOT INITIAL THEN `failed` ).
+      RETURN.
+    ENDIF.
+    result = `failed`.
+    LOOP AT reported-objectlock INTO DATA(message) WHERE %msg IS BOUND.
+      result = message-%msg->if_message~get_text( ).
+    ENDLOOP.
+  ENDMETHOD.
+  METHOD tool_is_locked.
+    DATA catalog TYPE REF TO zif_aib_catalog.
+    catalog = NEW zcl_aib_catalog( ).
+    result = catalog->read_one( access_id = 'TEST' tool = `test_orders` )-is_locked.
+  ENDMETHOD.
+
+  METHOD tool_name_in_any_case.
+    cl_abap_unit_assert=>assert_false( tool_is_locked( ) ).
+    cl_abap_unit_assert=>assert_initial( lock( kind = 'T' name = 'TEST_ORDERS' ) ).
+    cl_abap_unit_assert=>assert_true( tool_is_locked( ) ).
+    SELECT SINGLE FROM zaib_lock FIELDS locked_by, locked_at WHERE object_name = 'test_orders' INTO @DATA(row).
+    cl_abap_unit_assert=>assert_equals( act = row-locked_by exp = sy-uname ).
+    cl_abap_unit_assert=>assert_not_initial( row-locked_at ).
+  ENDMETHOD.
+  METHOD toolset_locks_its_tools.
+    cl_abap_unit_assert=>assert_initial( lock( kind = 'S' name = 'test' ) ).
+    cl_abap_unit_assert=>assert_true( tool_is_locked( ) ).
+  ENDMETHOD.
+  METHOD access_point.
+    cl_abap_unit_assert=>assert_initial( lock( kind = 'A' name = 'TEST' ) ).
+    cl_abap_unit_assert=>assert_true( tool_is_locked( ) ).
+  ENDMETHOD.
+  METHOD unknown_object.
+    cl_abap_unit_assert=>assert_char_cp( act = lock( kind = 'T' name = 'tset_orders' ) exp = `*does not exist*` ).
+  ENDMETHOD.
+  METHOD unknown_kind.
+    cl_abap_unit_assert=>assert_not_initial( lock( kind = 'X' name = 'TEST' ) ).
+  ENDMETHOD.
+  METHOD reason_is_mandatory.
+    cl_abap_unit_assert=>assert_char_cp( act = lock( kind = 'T' name = 'test_orders' reason = '' ) exp = `*mandatory*` ).
+  ENDMETHOD.
+  METHOD only_once.
+    cl_abap_unit_assert=>assert_initial( lock( kind = 'T' name = 'test_orders' ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = lock( kind = 'T' name = 'test_orders' ) exp = `*already locked*` ).
+  ENDMETHOD.
+  METHOD unlock.
+    cl_abap_unit_assert=>assert_initial( lock( kind = 'T' name = 'test_orders' ) ).
+    MODIFY ENTITIES OF zr_aib_locktp
+      ENTITY objectlock EXECUTE removelock FROM VALUE #( ( objectkind = 'T' objectname = 'test_orders' ) )
+      FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-objectlock ).
+    COMMIT ENTITIES RESPONSE OF zr_aib_locktp FAILED DATA(commit_failed).
+    cl_abap_unit_assert=>assert_initial( commit_failed-objectlock ).
+    cl_abap_unit_assert=>assert_false( tool_is_locked( ) ).
+  ENDMETHOD.
+ENDCLASS.

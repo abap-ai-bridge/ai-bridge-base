@@ -9,7 +9,7 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | `ZAIB_BASE_JSON` | reading and writing JSON and UTF-8 |
 | `ZAIB_BASE_CORE` | catalog, authorization, call chain, audit |
 | `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
-| `ZAIB_BASE_ADMIN` | maintenance app for toolsets, tools and access points (RAP, Fiori elements) |
+| `ZAIB_BASE_ADMIN` | maintenance app for toolsets, tools, access points and locks (RAP, Fiori elements) |
 | `ZAIB_BASE_DEMO` | tool `demo_order_search` on its own demo table with DCL |
 
 Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax as the foundation for a later legacy package.
@@ -26,7 +26,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) | tools for test users and roles, not for production | runs |
 | [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
 
-Next: complete the maintenance app (texts per language, locks, audit, connections and processes of the agent). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
+Next: complete the maintenance app (texts per language, audit, connections and processes of the agent). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
 
 ## Servers and processes
 
@@ -67,10 +67,10 @@ A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of t
 
 ## Maintenance app
 
-The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. For toolsets and tools the unit tests are green on ABAP Platform 2023, but nobody has worked with the user interface yet, and its import with abapGit into a new system is not tested. Access points are new and have not run in a system yet. Locks and texts per language still need a setup class or SE16.
+The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. It also locks and unlocks all three. For toolsets and tools the unit tests are green on ABAP Platform 2023, but nobody has worked with the user interface yet, and its import with abapGit into a new system is not tested. Access points and locks are new and have not run in a system yet. Texts per language still need a setup class or SE16.
 
 1. Open the service binding `ZUI_AIB_ADMIN_O4` in ADT. After an installation with abapGit choose *Publish* first.
-2. Select `Toolset`, `Tool` or `AccessPoint` and choose *Preview*.
+2. Select `Toolset`, `Tool`, `AccessPoint` or `ObjectLock` and choose *Preview*.
 3. Create a toolset and release it.
 4. Create a tool with toolset, CDS view and description, then *Add Fields of the View*. Give at least one field the role *Mandatory filter*, save and release.
 5. Create an access point. A server gets toolsets, a process gets single tools that are switched on. Save and release. The kind cannot be changed after the first save.
@@ -82,6 +82,8 @@ A new entry starts as a draft that no client sees. *Release* checks view, access
 | toolsets and their tools | `ZAIB_TOOL` for the toolset |
 | access points, including *Offers Writing Tools* | `ZAIB_ACC` for the access point |
 | add a toolset or tool to an access point, switch a tool on | `ZAIB_ACC` for the access point and `ZAIB_TOOL` for the toolset |
+
+Locks have their own object `ZAIB_LOCK` for kind and name in upper case, so somebody can lock in an emergency without maintaining anything: activity 03 shows locks, 05 locks, 95 unlocks. *Lock* only accepts names that exist, because a lock with a typing error would do nothing. A lock works from the next call on.
 
 The user only sees what they may maintain. The app writes directly into the tables of the client: it records no transport request and does not check whether the client is open for customizing. Do not give these authorizations to anybody in a production system.
 
