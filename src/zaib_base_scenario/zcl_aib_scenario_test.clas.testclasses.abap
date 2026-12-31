@@ -1,5 +1,5 @@
 "! Runs a tool the way the call chain does, with its configuration from the test doubles
-CLASS lcl_call DEFINITION FINAL.
+CLASS lcl_call DEFINITION FINAL FOR TESTING.
   PUBLIC SECTION.
     CLASS-METHODS config_doubles RETURNING VALUE(result) TYPE REF TO if_osql_test_environment.
     "! Simulates a user with exactly one authorization

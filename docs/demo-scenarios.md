@@ -10,6 +10,8 @@ Three scenarios for presentations and training. Each one shows something that th
 
 The answers below follow from the sample data. A language model words them differently every time, but numbers, dates and names must match. `ZCL_AIB_SCENARIO_TEST` checks what the tools return.
 
+All three ran on ABAP Platform 2023: the tools return the numbers below, and the three roles of the expense scenario see what the table says. The first question was also asked to a model from ABAP, with the right answer. Not tested yet: the expense and invoice questions with a model, and the call from an AI client over HTTP.
+
 ## Set up
 
 1. Start `ZCL_AIB_SCENARIO_SETUP` with F9 in ADT. It writes sample data, tools and access points. The console must show seven lines with `is registered` and none with `ERROR`. `ZCL_AIB_DEMO_SETUP` is not needed.

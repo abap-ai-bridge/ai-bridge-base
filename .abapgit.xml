@@ -12,11 +12,10 @@
     <item>zaib_base_core/*</item>
     <item>zaib_base_demo/*</item>
     <item>zaib_base_json/*</item>
-    <item>zaib_base_scenario/*</item>
     <item>*.clas</item>
     <item>*.devc</item>
     <item>*.tabl</item>
-    <item>zc_aib_*.ddls</item>
+    <item>zaib_base_admin/zc_aib_*.ddls</item>
     <item>zr_aib_*.ddls</item>
    </WITHOUT_TRANSLATION>
    <STARTING_FOLDER>/src/</STARTING_FOLDER>
