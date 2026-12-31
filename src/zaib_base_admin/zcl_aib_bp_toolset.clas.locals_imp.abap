@@ -43,11 +43,17 @@ CLASS lhc_toolset IMPLEMENTATION.
       IF sy-subrc <> 0.
         has_tools = abap_false.
       ENDIF.
+      " The assignment would stay and open a new toolset of the same name at once
+      SELECT SINGLE FROM zaib_acc_toolset FIELDS @abap_true WHERE toolset = @toolset-toolset INTO @DATA(is_assigned).
+      IF sy-subrc <> 0.
+        is_assigned = abap_false.
+      ENDIF.
       APPEND VALUE #(
         LET s = toolset-status status = zif_aib_catalog=>status
             on = if_abap_behv=>fc-o-enabled off = if_abap_behv=>fc-o-disabled IN
         %tky                = toolset-%tky
-        %delete             = COND #( WHEN s = status-draft AND has_tools = abap_false THEN on ELSE off )
+        %delete             = COND #( WHEN s = status-draft AND has_tools = abap_false
+                                          AND is_assigned = abap_false THEN on ELSE off )
         %action-release     = COND #( WHEN s = status-released THEN off ELSE on )
         %action-deprecate   = COND #( WHEN s = status-released THEN on ELSE off )
         %action-withdraw    = COND #( WHEN s = status-released OR s = status-deprecated THEN on ELSE off )
