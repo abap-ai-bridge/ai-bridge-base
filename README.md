@@ -16,6 +16,18 @@ Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `
 
 Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.** The maintenance app therefore only releases tools on views with `@AccessControl.authorizationCheck: #MANDATORY`: then the system refuses to read the view if the DCL is missing.
 
+## Repositories
+
+| Repository | Content | State, end of December 2026 |
+| --- | --- | --- |
+| [ai-bridge-base](https://github.com/abap-ai-bridge/ai-bridge-base) | tools, authorization, audit, maintenance app | runs on ABAP Platform 2023, maintenance app not complete |
+| [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) | MCP server, start here for your own tool | runs, called from Claude Code |
+| [ai-bridge-agent](https://github.com/abap-ai-bridge/ai-bridge-agent) | ABAP calls a language model | runs with Claude, OpenAI not tested |
+| [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) | tools for test users and roles, not for production | runs |
+| [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
+
+Next: complete the maintenance app (access points, texts per language, locks, audit, connections and processes of the agent). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
+
 ## Servers and processes
 
 `KIND` of an access point decides who uses it:
@@ -55,7 +67,7 @@ A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of t
 
 ## Maintenance app
 
-The app creates and changes toolsets and view tools with their fields. Access points, their toolsets, locks and texts per language still need a setup class or SE16.
+The app creates and changes toolsets and view tools with their fields. Its unit tests are green on ABAP Platform 2023, but nobody has worked with the user interface yet, and its import with abapGit into a new system is not tested. Access points, their toolsets, locks and texts per language still need a setup class or SE16.
 
 1. Open the service binding `ZUI_AIB_ADMIN_O4` in ADT. After an installation with abapGit choose *Publish* first.
 2. Select `Toolset` or `Tool` and choose *Preview*.
