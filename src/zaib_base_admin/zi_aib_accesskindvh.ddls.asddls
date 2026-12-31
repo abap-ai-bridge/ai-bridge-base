@@ -9,14 +9,14 @@ define view entity ZI_AIB_AccessKindVH
       @ObjectModel.text.element: ['KindName']
   key cast( '' as abap.char( 1 ) ) as Kind,
       @EndUserText.label: 'Meaning'
-      cast( 'Server for AI clients' as abap.char( 40 ) ) as KindName
+      cast( case Language when 'D' then 'Server für KI-Clients' else 'Server for AI clients' end as abap.char( 40 ) ) as KindName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
 union all select from I_Language
 {
   key cast( 'P' as abap.char( 1 ) ) as Kind,
-      cast( 'Process that calls a model' as abap.char( 40 ) ) as KindName
+      cast( case Language when 'D' then 'Prozess, der ein Modell aufruft' else 'Process that calls a model' end as abap.char( 40 ) ) as KindName
 }
 where
-  Language = 'E'
+  Language = $session.system_language

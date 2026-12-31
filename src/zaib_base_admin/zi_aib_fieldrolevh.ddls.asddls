@@ -9,21 +9,21 @@ define view entity ZI_AIB_FieldRoleVH
       @ObjectModel.text.element: ['FieldRoleName']
   key cast( '' as abap.char( 1 ) ) as FieldRole,
       @EndUserText.label: 'Meaning'
-      cast( 'Output only' as abap.char( 40 ) ) as FieldRoleName
+      cast( case Language when 'D' then 'Nur Ausgabe' else 'Output only' end as abap.char( 40 ) ) as FieldRoleName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
 union all select from I_Language
 {
   key cast( 'O' as abap.char( 1 ) ) as FieldRole,
-      cast( 'Optional filter' as abap.char( 40 ) ) as FieldRoleName
+      cast( case Language when 'D' then 'Optionaler Filter' else 'Optional filter' end as abap.char( 40 ) ) as FieldRoleName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
 union all select from I_Language
 {
   key cast( 'R' as abap.char( 1 ) ) as FieldRole,
-      cast( 'Mandatory filter' as abap.char( 40 ) ) as FieldRoleName
+      cast( case Language when 'D' then 'Pflichtfilter' else 'Mandatory filter' end as abap.char( 40 ) ) as FieldRoleName
 }
 where
-  Language = 'E'
+  Language = $session.system_language

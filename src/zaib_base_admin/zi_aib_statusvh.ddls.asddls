@@ -9,28 +9,28 @@ define view entity ZI_AIB_StatusVH
       @ObjectModel.text.element: ['StatusName']
   key cast( 'D' as abap.char( 1 ) ) as Status,
       @EndUserText.label: 'Meaning'
-      cast( 'Draft' as abap.char( 40 ) ) as StatusName
+      cast( case Language when 'D' then 'Entwurf' else 'Draft' end as abap.char( 40 ) ) as StatusName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
 union all select from I_Language
 {
   key cast( 'R' as abap.char( 1 ) ) as Status,
-      cast( 'Released' as abap.char( 40 ) ) as StatusName
+      cast( case Language when 'D' then 'Freigegeben' else 'Released' end as abap.char( 40 ) ) as StatusName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
 union all select from I_Language
 {
   key cast( 'P' as abap.char( 1 ) ) as Status,
-      cast( 'Deprecated' as abap.char( 40 ) ) as StatusName
+      cast( case Language when 'D' then 'Veraltet' else 'Deprecated' end as abap.char( 40 ) ) as StatusName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
 union all select from I_Language
 {
   key cast( 'X' as abap.char( 1 ) ) as Status,
-      cast( 'Removed' as abap.char( 40 ) ) as StatusName
+      cast( case Language when 'D' then 'Zurückgezogen' else 'Removed' end as abap.char( 40 ) ) as StatusName
 }
 where
-  Language = 'E'
+  Language = $session.system_language
