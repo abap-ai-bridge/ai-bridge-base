@@ -76,7 +76,7 @@ The model then works with placeholders such as `CUSTOMER_K7M2QX`. It can pass th
 | `C` clear text | the real value | status, currency, material group |
 | `P` placeholder | `<PROTECTION_TYPE>_` and six random characters. The same value of the same type always gets the same placeholder within a run | customer number |
 | `N` name | nothing. The person sees the name next to the value of the placeholder with the same `PROTECTION_TYPE` | customer name |
-| `R` roughly | year and month of a date, the first two digits of a number, the first two characters of a text | order date, amount, postal code |
+| `R` roughly | year and month of a date, the first two characters of a text, a number rounded down to its first two digits and at least to tens: 128500 becomes 120000, 99.50 becomes 90 | order date, amount, postal code |
 | `X` hidden | nothing | phone number |
 | empty | not decided, the tool is not offered | |
 
@@ -87,7 +87,7 @@ The model then works with placeholders such as `CUSTOMER_K7M2QX`. It can pass th
 - Only `ai-bridge-agent` keeps placeholders so far. **MCP clients do not see the tools of a toolset with data protection.**
 - Data protection can only be switched on if every released tool of the toolset is complete.
 
-What it does not do: placeholders are pseudonyms, not anonymous data, because amounts and dates can still give somebody away. Small numbers stay nearly exact at `R`. A tool without data protection in the same process shows the same data in clear text. The model can still try out real values that it knows as filters.
+What it does not do: placeholders are pseudonyms, not anonymous data, because amounts and dates can still give somebody away. At `R` a round number stays as it is, but the model knows that it is rounded. Numbers below 10 become 0, so use `C` or `X` for prices and quantities of that size. A tool without data protection in the same process shows the same data in clear text. The model can still try out real values that it knows as filters.
 
 ## Tools with their own code
 

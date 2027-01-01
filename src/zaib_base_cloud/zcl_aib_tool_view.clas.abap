@@ -14,7 +14,7 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC CREATE PUBLIC.
         clear       TYPE c LENGTH 1 VALUE 'C', " the real value
         placeholder TYPE c LENGTH 1 VALUE 'P', " CUSTOMER_K7M2QX, PROTECTION_TYPE is the first part
         name        TYPE c LENGTH 1 VALUE 'N', " nothing, but the person sees it next to the key with the same type
-        rough       TYPE c LENGTH 1 VALUE 'R', " month, first two digits or first two characters
+        rough       TYPE c LENGTH 1 VALUE 'R', " month, number rounded down or first two characters
         hidden      TYPE c LENGTH 1 VALUE 'X', " nothing
       END OF protection.
     TYPES tt_config TYPE STANDARD TABLE OF zaib_tool_field WITH EMPTY KEY.
@@ -366,6 +366,8 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
 
   METHOD roughly.
     DATA digits TYPE i.
+    DATA all_digits TYPE i.
+    DATA is_fraction TYPE abap_bool.
     CASE field-kind.
       WHEN cl_abap_typedescr=>typekind_date.
         result = text.
@@ -373,17 +375,30 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
           result = substring( val = text len = 8 ) && `"`. " "2027-01"
         ENDIF.
       WHEN cl_abap_typedescr=>typekind_packed OR cl_abap_typedescr=>typekind_int.
-        " All digits after the first two become zero
+        " The first two digits stay, but never the last one before the decimal point: 99.50 would be as good as exact
         DO strlen( text ) TIMES.
           DATA(character) = substring( val = text off = sy-index - 1 len = 1 ).
-          IF character CO `0123456789` AND ( digits > 0 OR character <> `0` ).
+          IF character = `.`.
+            EXIT.
+          ELSEIF character CO `0123456789`.
+            all_digits = all_digits + 1.
+          ENDIF.
+        ENDDO.
+        DO strlen( text ) TIMES.
+          character = substring( val = text off = sy-index - 1 len = 1 ).
+          IF character = `.`.
+            is_fraction = abap_true.
+          ELSEIF character CO `0123456789`.
             digits = digits + 1.
-            IF digits > 2.
+            IF digits > 2 OR digits >= all_digits OR is_fraction = abap_true.
               character = `0`.
             ENDIF.
           ENDIF.
           result = result && character.
         ENDDO.
+        IF result NA `123456789`.
+          result = replace( val = result sub = `-` with = `` ).
+        ENDIF.
       WHEN OTHERS.
         " Short values would be recognizable from their first two characters
         result = COND #( WHEN text = `""` THEN text
@@ -442,7 +457,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
           format = ``.
           text = condense( |{ text } (only roughly: | && SWITCH string( field-kind
             WHEN cl_abap_typedescr=>typekind_date THEN `year and month)`
-            WHEN cl_abap_typedescr=>typekind_packed OR cl_abap_typedescr=>typekind_int THEN `first two digits, the rest is 0)`
+            WHEN cl_abap_typedescr=>typekind_packed OR cl_abap_typedescr=>typekind_int THEN `rounded down, at least to tens)`
             ELSE `first two characters, then x)` ) ).
       ENDCASE.
     ENDIF.

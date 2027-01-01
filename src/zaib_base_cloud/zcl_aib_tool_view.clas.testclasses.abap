@@ -29,6 +29,7 @@ CLASS ltcl_protection DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT 
       RAISING   zcx_aib_tool.
     METHODS without_protection FOR TESTING RAISING zcx_aib_tool.
     METHODS hides_everything FOR TESTING RAISING zcx_aib_tool.
+    METHODS rough_numbers FOR TESTING RAISING zcx_aib_tool.
     METHODS definition FOR TESTING RAISING zcx_aib_tool.
     METHODS finds_by_placeholder FOR TESTING RAISING zcx_aib_tool.
     METHODS leading_zeros FOR TESTING RAISING zcx_aib_tool.
@@ -97,6 +98,21 @@ CLASS ltcl_protection IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = json
       exp = |\{"rows":[\{"status":"R","id":"{ placeholder }","amount":1200\}],"truncated":false\}| ).
     cl_abap_unit_assert=>assert_equals( act = vault->reveal( placeholder ) exp = `Miller (10001)` ).
+  ENDMETHOD.
+  METHOD rough_numbers.
+    add_row( name = `a` key = `1` text = `` number = 99 ).
+    add_row( name = `b` key = `2` text = `` number = 7 ).
+    add_row( name = `c` key = `3` text = `` number = -7 ).
+    add_row( name = `d` key = `4` text = `` number = 128500 ).
+    add_row( name = `e` key = `5` text = `` number = -345 ).
+    add_row( name = `f` key = `6` text = `` number = 0 ).
+    configure( VALUE #( ( field_name = 'TOOLSET' json_name = 'id' protection = 'C' )
+                        ( field_name = 'MAX_ROWS' json_name = 'n' protection = 'R' )
+                        ( field_name = 'STATUS' json_name = 's' role = 'R' protection = 'C' ) ) ).
+    protect( ).
+    cl_abap_unit_assert=>assert_equals( act = rows( `{"s":"R"}` )
+      exp = `{"rows":[{"id":"1","n":90,"s":"R"},{"id":"2","n":0,"s":"R"},{"id":"3","n":0,"s":"R"},` &&
+            `{"id":"4","n":120000,"s":"R"},{"id":"5","n":-340,"s":"R"},{"id":"6","n":0,"s":"R"}],"truncated":false}` ).
   ENDMETHOD.
   METHOD definition.
     configure( VALUE #( ( field_name = 'STATUS' json_name = 'status' role = 'R' protection = 'P' protection_type = 'CUSTOMER'
