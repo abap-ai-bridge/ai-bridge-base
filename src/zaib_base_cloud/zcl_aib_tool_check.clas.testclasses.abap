@@ -23,7 +23,7 @@ CLASS ltcl_check DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL
     METHODS bad_json_name FOR TESTING.
     METHODS json_name_twice FOR TESTING.
     METHODS unknown_class FOR TESTING.
-    METHODS fields_without_view_handler FOR TESTING.
+    METHODS fields_of_unknown_class FOR TESTING.
     METHODS bad_id FOR TESTING.
     METHODS proposes_fields FOR TESTING RAISING zcx_aib_tool.
 ENDCLASS.
@@ -104,10 +104,10 @@ CLASS ltcl_check IMPLEMENTATION.
     changed-class_name = 'ZCL_NOT_THERE'.
     cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = VALUE #( ) ) exp = `Class ZCL_NOT*` ).
   ENDMETHOD.
-  METHOD fields_without_view_handler.
+  METHOD fields_of_unknown_class.
     DATA(changed) = tool( ).
     changed-class_name = 'ZCL_NOT_THERE'.
-    cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `Only tools with*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `Class ZCL_NOT*` ).
   ENDMETHOD.
   METHOD bad_id.
     TRY.

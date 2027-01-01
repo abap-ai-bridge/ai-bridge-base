@@ -82,15 +82,18 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
 
   METHOD check_definition.
     DATA factory TYPE REF TO zif_aib_factory.
-    IF tool-class_name = view_handler.
-      NEW zcl_aib_tool_view( )->check( source = tool-source fields = fields ).
+    DATA view_tool TYPE REF TO zcl_aib_tool_view.
+    factory = NEW zcl_aib_factory( ).
+    DATA(instance) = factory->create( VALUE #( tool_name = tool-tool_name class_name = tool-class_name source = tool-source ) ).
+    IF instance IS INSTANCE OF zcl_aib_tool_view.
+      " Also for subclasses. The fields may not be saved yet, so the tool must not read them itself.
+      view_tool ?= instance.
+      view_tool->check( source = tool-source fields = fields ).
       RETURN.
     ENDIF.
     IF fields IS NOT INITIAL.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Only tools with { view_handler } have fields.|.
     ENDIF.
-    factory = NEW zcl_aib_factory( ).
-    factory->create( VALUE #( tool_name = tool-tool_name class_name = tool-class_name source = tool-source )
-      )->get_definition( ).
+    instance->get_definition( ).
   ENDMETHOD.
 ENDCLASS.
