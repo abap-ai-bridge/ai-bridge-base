@@ -10,7 +10,7 @@
       "package": "ZAIB_BASE",
       "optional": false,
       "dependsOn": [],
-      "description": "ABAP AI Bridge: tool base with demo tool"
+      "description": "ABAP AI Bridge: tool base"
     }
   ]
 }

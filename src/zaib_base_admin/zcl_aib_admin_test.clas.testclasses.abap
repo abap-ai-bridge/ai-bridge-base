@@ -36,7 +36,7 @@ CLASS ltcl_tool DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS setup.
     METHODS teardown.
     METHODS create_tool
-      IMPORTING view        TYPE zaib_tool-source DEFAULT 'ZC_AIB_DemoOrder'
+      IMPORTING view        TYPE zaib_tool-source DEFAULT 'ZI_AIB_ToolVH'
                 with_fields TYPE abap_bool DEFAULT abap_true
       PREFERRED PARAMETER view.
     METHODS edit.
@@ -142,7 +142,7 @@ CLASS ltcl_tool IMPLEMENTATION.
   METHOD set_role.
     MODIFY ENTITIES OF zr_aib_tooltp
       ENTITY field UPDATE FIELDS ( fieldrole )
-      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' fieldrole = role ) )
+      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'TOOLSET' fieldrole = role ) )
       FAILED DATA(failed).
     cl_abap_unit_assert=>assert_initial( failed-field ).
   ENDMETHOD.
@@ -184,8 +184,8 @@ CLASS ltcl_tool IMPLEMENTATION.
     DATA(entry) = catalog->read_one( access_id = 'TEST' tool = `test_orders` ).
     cl_abap_unit_assert=>assert_equals( act = entry-status exp = zif_aib_catalog=>status-released ).
     DATA(tool) = factory->create( entry ).
-    cl_abap_unit_assert=>assert_char_cp( act = tool->get_definition( )-input_schema exp = `*"required":["soldtoparty"]*` ).
-    DATA(answer) = tool->execute( VALUE #( args_json = `{"soldtoparty":"nobody"}` max_rows = 5 ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = tool->get_definition( )-input_schema exp = `*"required":["toolset"]*` ).
+    DATA(answer) = tool->execute( VALUE #( args_json = `{"toolset":"nobody"}` max_rows = 5 ) ).
     cl_abap_unit_assert=>assert_equals( act = answer-json exp = `{"rows":[],"truncated":false}` ).
   ENDMETHOD.
   METHOD starts_as_draft.
@@ -205,10 +205,10 @@ CLASS ltcl_tool IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( status_in_db( ) ).
   ENDMETHOD.
   METHOD release_needs_access_control.
-    create_tool( 'ZAIB_DEMO_ORDER' ).
+    create_tool( 'ZAIB_TOOL_TEXT' ).
     MODIFY ENTITIES OF zr_aib_tooltp
       ENTITY field UPDATE FIELDS ( fieldrole )
-      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SALES_ORDER' fieldrole = 'R' ) ).
+      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'TOOL_NAME' fieldrole = 'R' ) ).
     release( ).
     cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*needs an access control*` ).
   ENDMETHOD.
@@ -220,7 +220,7 @@ CLASS ltcl_tool IMPLEMENTATION.
   METHOD filter_field_cannot_be_deleted.
     released_tool( ).
     MODIFY ENTITIES OF zr_aib_tooltp
-      ENTITY field DELETE FROM VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' ) ).
+      ENTITY field DELETE FROM VALUE #( ( toolname = 'test_orders' fieldname = 'TOOLSET' ) ).
     cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*mandatory filter*` ).
   ENDMETHOD.
   METHOD draft_is_checked_too.
@@ -228,7 +228,7 @@ CLASS ltcl_tool IMPLEMENTATION.
     edit( ).
     MODIFY ENTITIES OF zr_aib_tooltp
       ENTITY field UPDATE FIELDS ( fieldrole )
-      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'SOLDTOPARTY' %is_draft = '01' fieldrole = 'O' ) )
+      WITH VALUE #( ( toolname = 'test_orders' fieldname = 'TOOLSET' %is_draft = '01' fieldrole = 'O' ) )
       FAILED DATA(failed).
     cl_abap_unit_assert=>assert_initial( failed-tool ).
     cl_abap_unit_assert=>assert_initial( failed-field ).
@@ -239,7 +239,7 @@ CLASS ltcl_tool IMPLEMENTATION.
       cl_abap_unit_assert=>assert_char_cp( act = commit( ) exp = `*mandatory filter*` ).
     ENDIF.
     SELECT SINGLE FROM zaib_tool_field FIELDS role
-      WHERE tool_name = 'test_orders' AND field_name = 'SOLDTOPARTY' INTO @DATA(role).
+      WHERE tool_name = 'test_orders' AND field_name = 'TOOLSET' INTO @DATA(role).
     cl_abap_unit_assert=>assert_equals( act = role exp = 'R' ).
   ENDMETHOD.
   METHOD unknown_toolset.

@@ -6,6 +6,8 @@ This guide is for everybody who decides which data of the ABAP system an AI may 
 
 This guide uses the English labels. With a German logon the labels are in German, messages stay in English.
 
+The examples and screenshots show the order demo of [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo), which is not part of the product.
+
 ## The four areas
 
 | Area | What you decide there | Example |

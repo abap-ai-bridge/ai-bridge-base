@@ -3,9 +3,9 @@
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
   <asx:values>
    <VSEOCLASS>
-    <CLSNAME>ZCL_AIB_SCENARIO_TOOLS</CLSNAME>
+    <CLSNAME>ZCL_AIB_TOOL_VIEW_TEST</CLSNAME>
     <LANGU>E</LANGU>
-    <DESCRIPT>AI Bridge Demo: Tools with Their Own Code</DESCRIPT>
+    <DESCRIPT>AI Bridge: Test of View Tools and Setup</DESCRIPT>
     <STATE>1</STATE>
     <CLSCCINCL>X</CLSCCINCL>
     <FIXPT>X</FIXPT>
