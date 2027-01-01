@@ -151,47 +151,57 @@ CLASS lcl_invoice_rules IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+"! SOURCE = INVOICE_CHECK
 "! Compares a supplier invoice with purchase order and goods receipt. Only reads, it blocks and posts nothing.
 "! ABAP decides, the model only explains the findings. Reads through views with DCL, so the user
 "! gets only invoices of their plants.
-CLASS lcl_invoice_check DEFINITION FINAL.
-  PUBLIC SECTION.
-    INTERFACES zif_aib_tool.
+CLASS lcl_invoice_check DEFINITION INHERITING FROM zcl_aib_tool FINAL.
+  PROTECTED SECTION.
+    METHODS define REDEFINITION.
+    METHODS run REDEFINITION.
   PRIVATE SECTION.
-    METHODS read_invoice_number
-      IMPORTING args_json     TYPE string
-      RETURNING VALUE(result) TYPE zaib_demo_inv-invoice
-      RAISING   zcx_aib_tool.
-    METHODS to_json
-      IMPORTING items         TYPE lcl_invoice_rules=>tt_invoice_item
-                findings      TYPE lcl_invoice_rules=>tt_finding
-      RETURNING VALUE(result) TYPE string.
+    TYPES:
+      BEGIN OF ty_finding,
+        item        TYPE string,
+        rule        TYPE string,
+        expected    TYPE string,
+        actual      TYPE string,
+        explanation TYPE string,
+      END OF ty_finding.
+    DATA:
+      BEGIN OF input,
+        invoice TYPE zaib_demo_inv-invoice,
+      END OF input,
+      BEGIN OF output,
+        invoice       TYPE string,
+        supplier      TYPE string,
+        passed        TYPE abap_bool,
+        checked_items TYPE i,
+        findings      TYPE STANDARD TABLE OF ty_finding WITH EMPTY KEY,
+      END OF output.
 ENDCLASS.
 CLASS lcl_invoice_check IMPLEMENTATION.
-  METHOD zif_aib_tool~get_definition.
-    result-activity = zif_aib_tool=>activity_read.
-    result-input_schema =
-      `{"type":"object","additionalProperties":false,"required":["invoice"],"properties":{` &&
-      `"invoice":{"type":"string","minLength":1,"maxLength":10,"description":"Number of the supplier invoice"}}}`.
-    result-output_schema =
-      `{"type":"object","required":["invoice","supplier","passed","checkedItems","findings"],"properties":{` &&
-      `"invoice":{"type":"string"},"supplier":{"type":"string"},` &&
-      `"passed":{"type":"boolean","description":"true: no rule is violated"},` &&
-      `"checkedItems":{"type":"integer","description":"Number of checked invoice items"},` &&
-      `"findings":{"type":"array","description":"One entry per violated rule, empty if the invoice passed",` &&
-      `"items":{"type":"object","properties":{` &&
-      `"item":{"type":"string","description":"Item of the invoice"},` &&
-      `"rule":{"type":"string","description":"PURCHASE_ORDER not found, CURRENCY differs, ` &&
-      `PRICE above the purchase order, QUANTITY above what was received and not yet charged"},` &&
-      `"expected":{"type":"string"},"actual":{"type":"string"},` &&
-      `"explanation":{"type":"string","description":"The reason in plain language with all numbers"}}}}}}`.
+  METHOD define.
+    result = VALUE #(
+      activity = zif_aib_tool=>activity_read
+      input    = REF #( input )
+      output   = REF #( output )
+      fields   = VALUE #(
+        ( name = `INPUT-INVOICE`                text = `Number of the supplier invoice` )
+        ( name = `OUTPUT-PASSED`                text = `true: no rule is violated` )
+        ( name = `OUTPUT-CHECKED_ITEMS`         text = `Number of checked invoice items` )
+        ( name = `OUTPUT-FINDINGS`              text = `One entry per violated rule, empty if the invoice passed` )
+        ( name = `OUTPUT-FINDINGS-ITEM`         text = `Item of the invoice` )
+        ( name = `OUTPUT-FINDINGS-RULE`         text = `PURCHASE_ORDER not found, CURRENCY differs, ` &&
+          `PRICE above the purchase order, QUANTITY above what was received and not yet charged` )
+        ( name = `OUTPUT-FINDINGS-EXPLANATION`  text = `The reason in plain language with all numbers` ) ) ).
   ENDMETHOD.
 
-  METHOD zif_aib_tool~execute.
+  METHOD run.
     DATA items TYPE lcl_invoice_rules=>tt_invoice_item.
     DATA all_items TYPE lcl_invoice_rules=>tt_invoice_item.
     DATA purchases TYPE lcl_invoice_rules=>tt_purchase.
-    DATA(invoice) = read_invoice_number( request-args_json ).
+    DATA(invoice) = CONV zaib_demo_inv-invoice( |{ input-invoice ALPHA = IN }| ).
     SELECT FROM ZC_AIB_DemoInvoice
       FIELDS Invoice, Item, Supplier, PurchaseOrder, PurchaseOrderItem, Quantity, NetPrice, Currency
       WHERE Invoice = @invoice
@@ -212,42 +222,18 @@ CLASS lcl_invoice_check IMPLEMENTATION.
       FOR ALL ENTRIES IN @items
       WHERE PurchaseOrder = @items-purchaseorder AND Item = @items-purchaseorderitem
       INTO CORRESPONDING FIELDS OF TABLE @purchases.
-    result-json = to_json( items    = items
-                           findings = NEW lcl_invoice_rules( )->check( items     = items
-                                                                       purchases = purchases
-                                                                       all_items = all_items ) ).
-    result-row_count = 1.
-  ENDMETHOD.
-
-  METHOD read_invoice_number.
-    TRY.
-        DATA(value) = zcl_aib_json=>parse_string( args_json )->child( name = `invoice` )-value.
-      CATCH zcx_aib_json INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = `The input is not a valid JSON object.` previous = error ).
-    ENDTRY.
-    IF value IS INITIAL OR strlen( value ) > 10.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `invoice: 1 to 10 characters expected.` ).
-    ENDIF.
-    IF value CO `0123456789`.
-      value = repeat( val = `0` occ = 10 - strlen( value ) ) && value.
-    ENDIF.
-    result = value.
-  ENDMETHOD.
-
-  METHOD to_json.
-    DATA entries TYPE string_table.
-    LOOP AT findings INTO DATA(finding).
-      APPEND |\{"item":{ zcl_aib_json=>quote( lcl_invoice_rules=>number( finding-item ) ) },|
-          && |"rule":{ zcl_aib_json=>quote( finding-rule ) },|
-          && |"expected":{ zcl_aib_json=>quote( finding-expected ) },|
-          && |"actual":{ zcl_aib_json=>quote( finding-actual ) },|
-          && |"explanation":{ zcl_aib_json=>quote( finding-explanation ) }\}| TO entries.
+    output-invoice = lcl_invoice_rules=>number( items[ 1 ]-invoice ).
+    output-supplier = lcl_invoice_rules=>number( items[ 1 ]-supplier ).
+    output-checked_items = lines( items ).
+    LOOP AT NEW lcl_invoice_rules( )->check( items     = items
+                                             purchases = purchases
+                                             all_items = all_items ) INTO DATA(finding).
+      APPEND VALUE #( item        = lcl_invoice_rules=>number( finding-item )
+                      rule        = finding-rule
+                      expected    = finding-expected
+                      actual      = finding-actual
+                      explanation = finding-explanation ) TO output-findings.
     ENDLOOP.
-    READ TABLE items INTO DATA(first) INDEX 1.
-    result = |\{"invoice":{ zcl_aib_json=>quote( lcl_invoice_rules=>number( first-invoice ) ) },|
-          && |"supplier":{ zcl_aib_json=>quote( lcl_invoice_rules=>number( first-supplier ) ) },|
-          && |"passed":{ COND string( WHEN findings IS INITIAL THEN `true` ELSE `false` ) },|
-          && |"checkedItems":{ lines( items ) },|
-          && |"findings":[{ concat_lines_of( table = entries sep = `,` ) }]\}|.
+    output-passed = xsdbool( output-findings IS INITIAL ).
   ENDMETHOD.
 ENDCLASS.
