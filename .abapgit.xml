@@ -10,7 +10,6 @@
    <WITHOUT_TRANSLATION>
     <item>zaib_base_cloud/*</item>
     <item>zaib_base_core/*</item>
-    <item>zaib_base_demo/*</item>
     <item>zaib_base_json/*</item>
     <item>*.clas</item>
     <item>*.devc</item>

@@ -10,8 +10,6 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | `ZAIB_BASE_CORE` | catalog, authorization, call chain, audit |
 | `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
 | `ZAIB_BASE_ADMIN` | maintenance app for toolsets, tools, access points and locks (RAP, Fiori elements) |
-| `ZAIB_BASE_DEMO` | tool `demo_order_search` on its own demo table with DCL |
-| `ZAIB_BASE_SCENARIO` | three [demo scenarios](docs/demo-scenarios.md) for presentations and training, nothing else uses this package |
 
 Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax and `CLOUD` in 7.50 syntax, as the foundation for an edition for systems from 7.50 on. That edition does not exist yet, and nothing has run below 2023.
 
@@ -25,6 +23,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) | MCP server, start here for your own tool | runs, called from Claude Code |
 | [ai-bridge-agent](https://github.com/abap-ai-bridge/ai-bridge-agent) | ABAP calls a language model | runs with Claude, OpenAI not tested |
 | [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) | tools for test users and roles, not for production | runs |
+| [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo) | demos with sample data for presentations and training, not for production | runs |
 | [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
 
 Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
@@ -92,7 +91,7 @@ A new entry starts as a draft that no client sees. *Release* checks view, access
 
 Locks have their own object `ZAIB_LOCK` for kind and name in upper case, so somebody can lock in an emergency without maintaining anything: activity 03 shows locks, 05 locks, 95 unlocks. *Lock* only accepts names that exist, because a lock with a typing error would do nothing. A lock works from the next call on.
 
-The user only sees what they may maintain. Toolsets, tools and access points are customizing: the app records them in a transport request and changes nothing in a client that is closed for customizing, see [Transport requests](docs/maintenance-app.md#transport-requests). Recording has worked on ABAP Platform 2023, importing such a request into another system has not been tried yet. The behavior definitions of these three objects have `strict` instead of `strict ( 2 )`, because SAP's transport API commits while saving and `strict ( 2 )` forbids that. Locks belong to one system and work at once in every client. `ZCL_AIB_VIEW_SETUP` and the demo setup record nothing.
+The user only sees what they may maintain. Toolsets, tools and access points are customizing: the app records them in a transport request and changes nothing in a client that is closed for customizing, see [Transport requests](docs/maintenance-app.md#transport-requests). Recording has worked on ABAP Platform 2023, importing such a request into another system has not been tried yet. The behavior definitions of these three objects have `strict` instead of `strict ( 2 )`, because SAP's transport API commits while saving and `strict ( 2 )` forbids that. Locks belong to one system and work at once in every client. `ZCL_AIB_VIEW_SETUP` records nothing.
 
 ## Setup by class
 
@@ -102,9 +101,7 @@ For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result. 
 
 Use the [abapgit-installation-kit](https://github.com/brandeis-consulting/abapgit-installation-kit) with `https://github.com/abap-ai-bridge/ai-bridge-base` as entry repository and a root package with language version *ABAP for Cloud Development*, for example `ZAIB`. The objects have the same names as in [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot). Uninstall the pilot first, its configuration and audit rows are lost with the tables.
 
-For the demo tool start `ZCL_AIB_DEMO_SETUP` with F9 in ADT. It writes the configuration and four demo orders.
-
-Three larger [demo scenarios](docs/demo-scenarios.md) come with example questions and expected answers: several tools for one question, different answers depending on the authorizations, and a check that explains its result. Start `ZCL_AIB_SCENARIO_SETUP` with F9.
+Demos with sample data are in their own repository, [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo). **If your system still has them from an older version of this repository** (packages `ZAIB_BASE_DEMO` and `ZAIB_BASE_SCENARIO`), [move them](https://github.com/abap-ai-bridge/ai-bridge-demo#move-from-the-product) before the next pull, otherwise abapGit offers to delete them.
 
 ## Conventions
 
@@ -121,11 +118,7 @@ npm run lint   # package dependencies, ABAP Cloud, then the shared packages agai
 npm run unit   # ABAP Unit tests, transpiled to JavaScript, with SQLite
 ```
 
-GitHub Actions runs both on every push. The maintenance app has its tests in `ZCL_AIB_ADMIN_TEST`, they need the system because of RAP. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_DEMO_ACCESS_TEST` and `ZCL_AIB_SCENARIO_TEST` do it with simulated role authorizations.
-
-## Sales order example
-
-`examples/sales-order` contains a tool on `I_SalesOrder`. It is a template for S/4HANA: an ABAP trial has no `I_SalesOrder`, so it cannot be activated there, and it has not run in an S/4HANA system yet. It is not installed. Create view, DCL and class in ADT, then start `ZCL_AIB_SD_SETUP` with F9.
+GitHub Actions runs both on every push. The maintenance app has its tests in `ZCL_AIB_ADMIN_TEST`, they need the system because of RAP. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_TOOL_VIEW_TEST` does it with simulated role authorizations.
 
 ## License
 

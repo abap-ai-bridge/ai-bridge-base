@@ -14,9 +14,7 @@ mkdirSync(build);
 cpSync(join(root, "src"), join(build, "src"), {
   recursive: true,
   // CDS, DCL, RAP and authorization objects cannot be transpiled
-  // Of the demo scenarios only the tools with their tables: setup class and tests need the views
-  filter: (path) => !["zaib_base_demo", "zaib_base_admin"].includes(basename(path))
-    && !/\.(suso|auth)\.xml$|\.(ddls|dcls)\.|zcl_aib_scenario_(setup|test)\./.test(path),
+  filter: (path) => basename(path) !== "zaib_base_admin" && !/\.(suso|auth)\.xml$/.test(path),
 });
 cpSync(join(root, "test/offstack/setup.mjs"), join(build, "setup.mjs"));
 writeFileSync(join(build, "abap_transpile.json"), JSON.stringify({
