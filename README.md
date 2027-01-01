@@ -28,11 +28,14 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo) | demos with sample data for presentations and training, not for production | runs |
 | [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
 
-| You have | Install |
+For every kind of system one repository describes the whole installation for the [abapgit-installation-kit](https://github.com/brandeis-consulting/abapgit-installation-kit). It holds no code, only the list of the repositories it installs:
+
+| You have | Start with |
 | --- | --- |
-| S/4HANA from 2023 on | ai-bridge-fiori. It brings base, mcp and agent with it. Add ai-bridge-onprem if ABAP itself shall ask a model |
-| an older system from 7.50 on | [ai-bridge-legacy](https://github.com/abap-ai-bridge/ai-bridge-legacy#installation), follow its own installation steps. Never run on such a system yet. Add ai-bridge-onprem if ABAP itself shall ask a model |
-| ABAP Cloud (BTP, Public Cloud) | ai-bridge-fiori, not tested. The agent cannot call a model there yet |
+| S/4HANA from 2023 on | [ai-bridge-s4-install](https://github.com/abap-ai-bridge/ai-bridge-s4-install) |
+| an older system from 7.50 on | [ai-bridge-legacy-install](https://github.com/abap-ai-bridge/ai-bridge-legacy-install), never run on such a system yet |
+| ABAP Cloud (BTP, Public Cloud), or only ABAP Cloud allowed | [ai-bridge-cloud-install](https://github.com/abap-ai-bridge/ai-bridge-cloud-install), not tested. The agent cannot call a model there yet |
+| a sandbox or training system from 2023 on, with demos | [ai-bridge-demo-install](https://github.com/abap-ai-bridge/ai-bridge-demo-install) |
 
 Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
 
@@ -85,7 +88,7 @@ For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result. 
 
 ## Installation
 
-Use the [abapgit-installation-kit](https://github.com/brandeis-consulting/abapgit-installation-kit) with [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#installation) as entry repository. It installs this repository first. Alone it has no entry point for clients and no maintenance app. The objects have the same names as in [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot). Uninstall the pilot first, its configuration and audit rows are lost with the tables.
+Start with the repository for your system in the [table above](#repositories). Alone this repository has no entry point for clients and no maintenance app. The objects have the same names as in [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot). Uninstall the pilot first, its configuration and audit rows are lost with the tables.
 
 Demos with sample data are in their own repository, [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo). **If your system still has them from an older version of this repository** (packages `ZAIB_BASE_DEMO` and `ZAIB_BASE_SCENARIO`), [move them](https://github.com/abap-ai-bridge/ai-bridge-demo#move-from-the-product) before the next pull, otherwise abapGit offers to delete them.
 
