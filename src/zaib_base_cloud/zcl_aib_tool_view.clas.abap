@@ -1,7 +1,8 @@
 "! Handler for all reading tools on CDS views. SOURCE = view, fields are in ZAIB_TOOL_FIELD.
 "! Data authorization comes only from the DCL of the view. A view without DCL shows everything.
 "! Never use it below 7.50: ABAP SQL does not evaluate the DCL there.
-CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
+"! A subclass can read the rows from somewhere else: inputs, output and limits stay the same.
+CLASS zcl_aib_tool_view DEFINITION PUBLIC CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_tool.
     INTERFACES zif_aib_tool_config.
@@ -16,6 +17,30 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING source        TYPE zaib_tool-source
       RETURNING VALUE(result) TYPE tt_config
       RAISING   zcx_aib_tool.
+  PROTECTED SECTION.
+    TYPES:
+      BEGIN OF ty_filter,
+        field_name TYPE zaib_tool_field-field_name,
+        "! =, >=, <= or IN
+        operator   TYPE string,
+        "! Checked and in the database format
+        values     TYPE string_table,
+      END OF ty_filter,
+      tt_filter TYPE STANDARD TABLE OF ty_filter WITH EMPTY KEY.
+    DATA tool TYPE zaib_tool-tool_name.
+    DATA source TYPE zaib_tool-source.
+    "! @parameter filters   | all of them must be met
+    "! @parameter row_limit | one row more than the answer may have, so that the caller sees whether there are more
+    "! @parameter rows      | empty table with the fields of the tool, all names are checked
+    METHODS read_rows
+      IMPORTING filters   TYPE tt_filter
+                row_limit TYPE i
+      CHANGING  rows      TYPE STANDARD TABLE
+      RAISING   zcx_aib_tool.
+    "! The filters as condition for ABAP SQL, values are escaped literals
+    METHODS condition
+      IMPORTING filters       TYPE tt_filter
+      RETURNING VALUE(result) TYPE string.
   PRIVATE SECTION.
     CONSTANTS:
       BEGIN OF field_role,
@@ -44,8 +69,6 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
         operator TYPE string,
         field    TYPE ty_field,
       END OF ty_input.
-    DATA tool TYPE zaib_tool-tool_name.
-    DATA source TYPE zaib_tool-source.
     DATA view_fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
     DATA inputs TYPE STANDARD TABLE OF ty_input WITH EMPTY KEY.
     DATA components TYPE cl_abap_structdescr=>component_table.
@@ -59,11 +82,11 @@ CLASS zcl_aib_tool_view DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RAISING   zcx_aib_tool.
     "! Derives the inputs from the fields with a role
     METHODS load_inputs RAISING zcx_aib_tool.
-    METHODS where
+    METHODS read_filters
       IMPORTING args_json     TYPE string
-      RETURNING VALUE(result) TYPE string
+      RETURNING VALUE(result) TYPE tt_filter
       RAISING   zcx_aib_tool.
-    METHODS literal
+    METHODS filter_value
       IMPORTING input         TYPE ty_input
                 node          TYPE zcl_aib_json=>ty_node
       RETURNING VALUE(result) TYPE string
@@ -121,44 +144,27 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
 
   METHOD zif_aib_tool~execute.
     DATA rows_ref TYPE REF TO data.
-    DATA column_names TYPE string_table.
     DATA json_rows TYPE string_table.
     DATA json_members TYPE string_table.
     FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
 
     load( ).
-    DATA(condition) = where( request-args_json ).
-    " Column names come only from load( ), so they are checked against the view
-    LOOP AT view_fields INTO DATA(field).
-      APPEND CONV string( field-field_name ) TO column_names.
-    ENDLOOP.
-    DATA(columns) = concat_lines_of( table = column_names sep = `, ` ).
+    DATA(filters) = read_filters( request-args_json ).
     DATA(table_descr) = cl_abap_tabledescr=>create( cl_abap_structdescr=>create( components ) ).
     CREATE DATA rows_ref TYPE HANDLE table_descr.
     ASSIGN rows_ref->* TO <rows>.
     DATA(max_rows) = COND i( WHEN request-max_rows > 0 THEN request-max_rows ELSE default_rows ).
     DATA(row_limit) = max_rows + 1.
-
-    " The name must be exactly the dictionary type that load( ) found
-    DATA(view) = cl_abap_typedescr=>describe_by_name( source )->get_relative_name( ).
-    TRY.
-        DATA(checked_view) = cl_abap_dyn_prg=>check_whitelist_tab( val       = source
-                                                                   whitelist = VALUE #( ( view ) ) ).
-      CATCH cx_abap_not_in_whitelist INTO DATA(error).
-        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |View { source } not found.| previous = error.
-    ENDTRY.
-
-    SELECT (columns) FROM (checked_view) WHERE (condition) ORDER BY (columns)
-      INTO CORRESPONDING FIELDS OF TABLE @<rows> UP TO @row_limit ROWS.
+    read_rows( EXPORTING filters = filters row_limit = row_limit CHANGING rows = <rows> ).
 
     IF lines( <rows> ) > max_rows.
-      DELETE <rows> INDEX row_limit.
+      DELETE <rows> FROM row_limit.
       result-truncated = abap_true.
     ENDIF.
     result-row_count = lines( <rows> ).
     LOOP AT <rows> ASSIGNING FIELD-SYMBOL(<row>).
       CLEAR json_members.
-      LOOP AT view_fields INTO field.
+      LOOP AT view_fields INTO DATA(field).
         ASSIGN COMPONENT field-field_name OF STRUCTURE <row> TO FIELD-SYMBOL(<value>).
         APPEND |{ zcl_aib_json=>quote( CONV #( field-json_name ) ) }:|
             && to_json( field = field value = <value> ) TO json_members.
@@ -169,8 +175,47 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
       && COND string( WHEN result-truncated = abap_true THEN `true` ELSE `false` ) && `}`.
   ENDMETHOD.
 
-  METHOD where.
+  METHOD read_rows.
+    DATA column_names TYPE string_table.
+    " Column names come only from load( ), so they are checked against the view
+    LOOP AT view_fields INTO DATA(field).
+      APPEND CONV string( field-field_name ) TO column_names.
+    ENDLOOP.
+    DATA(columns) = concat_lines_of( table = column_names sep = `, ` ).
+    DATA(where) = condition( filters ).
+
+    " The name must be exactly the dictionary type that load( ) found
+    DATA(view) = cl_abap_typedescr=>describe_by_name( source )->get_relative_name( ).
+    TRY.
+        DATA(checked_view) = cl_abap_dyn_prg=>check_whitelist_tab( val       = source
+                                                                   whitelist = VALUE #( ( view ) ) ).
+      CATCH cx_abap_not_in_whitelist INTO DATA(error).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |View { source } not found.| previous = error.
+    ENDTRY.
+
+    SELECT (columns) FROM (checked_view) WHERE (where) ORDER BY (columns)
+      INTO CORRESPONDING FIELDS OF TABLE @rows UP TO @row_limit ROWS.
+  ENDMETHOD.
+
+  METHOD condition.
     DATA conditions TYPE string_table.
+    DATA literals TYPE string_table.
+    LOOP AT filters INTO DATA(filter).
+      CLEAR literals.
+      LOOP AT filter-values INTO DATA(value).
+        APPEND cl_abap_dyn_prg=>quote( value ) TO literals.
+      ENDLOOP.
+      DATA(operand) = concat_lines_of( table = literals sep = `, ` ).
+      IF filter-operator = `IN`.
+        operand = |( { operand } )|.
+      ENDIF.
+      APPEND |{ filter-field_name } { filter-operator } { operand }| TO conditions.
+    ENDLOOP.
+    result = concat_lines_of( table = conditions sep = ` AND ` ).
+  ENDMETHOD.
+
+  METHOD read_filters.
+    DATA filter TYPE ty_filter.
     TRY.
         DATA(args) = zcl_aib_json=>parse_string( args_json ).
       CATCH zcx_aib_json INTO DATA(error).
@@ -181,35 +226,35 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
       IF sy-subrc <> 0.
         RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Unknown filter: { arg-name }|.
       ENDIF.
+      CLEAR filter.
+      filter-field_name = input-field-field_name.
+      filter-operator   = input-operator.
       IF input-operator <> `IN`.
-        APPEND |{ input-field-field_name } { input-operator } { literal( input = input node = arg ) }| TO conditions.
+        APPEND filter_value( input = input node = arg ) TO filter-values.
+        APPEND filter TO result.
         CONTINUE.
       ENDIF.
       DATA(values) = args->children( arg-id ).
       IF arg-kind <> zcl_aib_json=>node_kind-array OR values IS INITIAL OR lines( values ) > max_values.
         RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ arg-name }: list with 1 to { max_values } values expected.|.
       ENDIF.
-      DATA literals TYPE string_table.
-      CLEAR literals.
       LOOP AT values INTO DATA(value).
-        APPEND literal( input = input node = value ) TO literals.
+        APPEND filter_value( input = input node = value ) TO filter-values.
       ENDLOOP.
-      APPEND |{ input-field-field_name } IN ( { concat_lines_of( table = literals sep = `, ` ) } )| TO conditions.
+      APPEND filter TO result.
     ENDLOOP.
     LOOP AT inputs INTO input WHERE field-role = field_role-required.
       IF args->child( name = input-name )-id = 0.
         RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Mandatory filter missing: { input-name }|.
       ENDIF.
     ENDLOOP.
-    result = concat_lines_of( table = conditions sep = ` AND ` ).
   ENDMETHOD.
 
-  METHOD literal.
+  METHOD filter_value.
     IF node-kind <> zcl_aib_json=>node_kind-str OR node-value IS INITIAL.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ input-name }: non-empty text expected.|.
     ENDIF.
-    " The value is only used as an escaped literal in the condition
-    result = cl_abap_dyn_prg=>quote( to_db( field = input-field value = node-value ) ).
+    result = to_db( field = input-field value = node-value ).
   ENDMETHOD.
 
   METHOD to_db.
