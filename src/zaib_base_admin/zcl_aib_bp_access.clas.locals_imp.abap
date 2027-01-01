@@ -19,6 +19,7 @@ CLASS lhc_access DEFINITION INHERITING FROM cl_abap_behavior_handler.
     METHODS back_to_draft FOR MODIFY IMPORTING keys FOR ACTION access~backtodraft RESULT result.
     METHODS set_defaults FOR DETERMINE ON MODIFY IMPORTING keys FOR access~setdefaults.
     METHODS validate_access FOR VALIDATE ON SAVE IMPORTING keys FOR access~validateaccess.
+    METHODS record_changes FOR VALIDATE ON SAVE IMPORTING keys FOR access~recordchanges.
     METHODS set_status
       IMPORTING keys          TYPE tt_key
                 status        TYPE zaib_access-status
@@ -32,6 +33,7 @@ ENDCLASS.
 CLASS lhc_access IMPLEMENTATION.
   METHOD get_global_authorizations.
     DATA(allowed) = COND #( WHEN zcl_aib_admin=>may_maintain_access( ) = abap_true
+                             AND zcl_aib_transport=>get( )->is_editable( 'ZAIB_ACCESS' ) = abap_true
                             THEN if_abap_behv=>auth-allowed ELSE if_abap_behv=>auth-unauthorized ).
     result = VALUE #( %create = allowed %update = allowed %delete = allowed %action-edit = allowed ).
   ENDMETHOD.
@@ -39,6 +41,7 @@ CLASS lhc_access IMPLEMENTATION.
   METHOD get_instance_authorizations.
     LOOP AT keys INTO DATA(key).
       DATA(allowed) = COND #( WHEN zcl_aib_admin=>may_maintain_access( key-accessid ) = abap_true
+                               AND zcl_aib_transport=>get( )->is_editable( 'ZAIB_ACCESS' ) = abap_true
                               THEN if_abap_behv=>auth-allowed ELSE if_abap_behv=>auth-unauthorized ).
       APPEND VALUE #( %tky = key-%tky %update = allowed %delete = allowed %action-edit = allowed ) TO result.
     ENDLOOP.
@@ -74,7 +77,7 @@ CLASS lhc_access IMPLEMENTATION.
                         %fail-cause = if_abap_behv=>cause-unauthorized ) TO failed-access.
         APPEND VALUE #( %cid = entity-%cid %key = entity-%key %is_draft = entity-%is_draft
                         %element-accessid = if_abap_behv=>mk-on
-                        %msg = new_message_with_text( text = zcl_aib_admin=>access_not_allowed( entity-accessid ) ) )
+                        %msg = NEW zcx_aib_message( text = zcl_aib_admin=>access_not_allowed( entity-accessid ) ) )
           TO reported-access.
       ENDIF.
     ENDLOOP.
@@ -89,7 +92,7 @@ CLASS lhc_access IMPLEMENTATION.
                           %fail-cause = if_abap_behv=>cause-unauthorized ) TO failed-assignedtoolset.
           APPEND VALUE #( %cid = row-%cid %key = row-%key %is_draft = row-%is_draft
                           %element-toolset = if_abap_behv=>mk-on
-                          %msg = new_message_with_text( text = zcl_aib_admin=>not_allowed( row-toolset ) ) )
+                          %msg = NEW zcx_aib_message( text = zcl_aib_admin=>not_allowed( row-toolset ) ) )
             TO reported-assignedtoolset.
         ENDIF.
       ENDLOOP.
@@ -105,7 +108,7 @@ CLASS lhc_access IMPLEMENTATION.
                           %fail-cause = if_abap_behv=>cause-unauthorized ) TO failed-assignedtool.
           APPEND VALUE #( %cid = row-%cid %key = row-%key %is_draft = row-%is_draft
                           %element-toolname = if_abap_behv=>mk-on
-                          %msg = new_message_with_text( text = message ) ) TO reported-assignedtool.
+                          %msg = NEW zcx_aib_message( text = message ) ) TO reported-assignedtool.
         ENDIF.
       ENDLOOP.
     ENDLOOP.
@@ -164,17 +167,17 @@ CLASS lhc_access IMPLEMENTATION.
                                      description   = access-description
                                      calls_per_min = access-callspermin
                                      may_write     = access-maywrite )
-                 toolsets = VALUE #( FOR toolset IN toolsets USING KEY id
+                 toolsets = VALUE #( FOR toolset IN toolsets
                                      WHERE ( accessid = access-accessid AND %is_draft = access-%is_draft )
                                      ( toolset-toolset ) )
-                 tools    = VALUE #( FOR tool IN tools USING KEY id
+                 tools    = VALUE #( FOR tool IN tools
                                      WHERE ( accessid = access-accessid AND %is_draft = access-%is_draft )
                                      ( tool-toolname ) ) ).
         CATCH zcx_aib_tool INTO DATA(error).
           APPEND VALUE #( %tky = access-%tky ) TO failed-access.
           APPEND VALUE #( %tky        = access-%tky
                           %state_area = 'CHECK'
-                          %msg        = new_message_with_text( text = error->get_text( ) ) ) TO reported-access.
+                          %msg        = NEW zcx_aib_message( text = error->get_text( ) ) ) TO reported-access.
       ENDTRY.
     ENDLOOP.
   ENDMETHOD.
@@ -215,6 +218,46 @@ CLASS lhc_access IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
   ENDMETHOD.
+
+  METHOD record_changes.
+    DATA(transport) = zcl_aib_transport=>get( ).
+    IF transport->is_allowed( 'ZAIB_ACCESS' ) = abap_false.
+      APPEND NEW zcx_aib_message( severity = if_abap_behv_message=>severity-information
+                                  text     = zcl_aib_transport=>not_recorded( ) ) TO reported-%other.
+      RETURN.
+    ENDIF.
+    DATA rows TYPE STANDARD TABLE OF zaib_access WITH EMPTY KEY.
+    rows = VALUE #( FOR key IN keys ( access_id = key-accessid ) ).
+    " The access point travels with all its rows: the saved ones, in case they are deleted now, and the new ones
+    READ ENTITIES OF zr_aib_accesstp IN LOCAL MODE
+      ENTITY access BY \_toolset FIELDS ( toolset ) WITH CORRESPONDING #( keys ) RESULT DATA(new_toolsets)
+      ENTITY access BY \_tool FIELDS ( toolname ) WITH CORRESPONDING #( keys ) RESULT DATA(new_tools).
+    SELECT FROM zaib_acc_toolset FIELDS *
+      FOR ALL ENTRIES IN @rows WHERE access_id = @rows-access_id INTO TABLE @DATA(toolsets).
+    toolsets = VALUE #( BASE toolsets FOR new_toolset IN new_toolsets
+                        ( access_id = new_toolset-accessid toolset = new_toolset-toolset ) ).
+    SORT toolsets BY access_id toolset.
+    DELETE ADJACENT DUPLICATES FROM toolsets COMPARING access_id toolset.
+    SELECT FROM zaib_acc_tool FIELDS *
+      FOR ALL ENTRIES IN @rows WHERE access_id = @rows-access_id INTO TABLE @DATA(tools).
+    tools = VALUE #( BASE tools FOR new_tool IN new_tools
+                     ( access_id = new_tool-accessid tool_name = new_tool-toolname ) ).
+    SORT tools BY access_id tool_name.
+    DELETE ADJACENT DUPLICATES FROM tools COMPARING access_id tool_name.
+    TRY.
+        DATA(request) = transport->record( table = 'ZAIB_ACCESS' rows = rows ).
+        transport->record( table = 'ZAIB_ACC_TOOLSET' rows = toolsets ).
+        transport->record( table = 'ZAIB_ACC_TOOL' rows = tools ).
+        APPEND NEW zcx_aib_message( severity = if_abap_behv_message=>severity-information
+                                    text     = zcl_aib_transport=>recorded( request ) ) TO reported-%other.
+      CATCH zcx_aib_tool INTO DATA(error).
+        LOOP AT keys INTO DATA(failed_key).
+          APPEND VALUE #( %tky = failed_key-%tky ) TO failed-access.
+          APPEND VALUE #( %tky = failed_key-%tky
+                          %msg = NEW zcx_aib_message( text = error->get_text( ) ) ) TO reported-access.
+        ENDLOOP.
+    ENDTRY.
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS lhc_assigned_toolset DEFINITION INHERITING FROM cl_abap_behavior_handler.
@@ -249,7 +292,7 @@ CLASS lhc_assigned_tool IMPLEMENTATION.
       IF message IS NOT INITIAL.
         APPEND VALUE #( %tky = entity-%tky %fail-cause = if_abap_behv=>cause-unauthorized ) TO failed-assignedtool.
         APPEND VALUE #( %tky = entity-%tky %element-isenabled = if_abap_behv=>mk-on
-                        %msg = new_message_with_text( text = message ) ) TO reported-assignedtool.
+                        %msg = NEW zcx_aib_message( text = message ) ) TO reported-assignedtool.
       ENDIF.
     ENDLOOP.
   ENDMETHOD.

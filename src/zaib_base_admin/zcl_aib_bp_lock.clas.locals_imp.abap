@@ -41,7 +41,7 @@ CLASS lhc_lock IMPLEMENTATION.
           check( lock ).
         CATCH zcx_aib_tool INTO DATA(error).
           APPEND VALUE #( %cid = key-%cid ) TO failed-objectlock.
-          APPEND VALUE #( %cid = key-%cid %msg = new_message_with_text( text = error->get_text( ) ) )
+          APPEND VALUE #( %cid = key-%cid %msg = NEW zcx_aib_message( text = error->get_text( ) ) )
             TO reported-objectlock.
           CONTINUE.
       ENDTRY.

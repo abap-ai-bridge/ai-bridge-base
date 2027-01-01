@@ -90,7 +90,7 @@ A new entry starts as a draft that no client sees. *Release* checks view, access
 
 Locks have their own object `ZAIB_LOCK` for kind and name in upper case, so somebody can lock in an emergency without maintaining anything: activity 03 shows locks, 05 locks, 95 unlocks. *Lock* only accepts names that exist, because a lock with a typing error would do nothing. A lock works from the next call on.
 
-The user only sees what they may maintain. The app writes directly into the tables of the client: it records no transport request and does not check whether the client is open for customizing. Do not give these authorizations to anybody in a production system.
+The user only sees what they may maintain. Toolsets, tools and access points are customizing: the app records them in a transport request and changes nothing in a client that is closed for customizing, see [Transport requests](docs/maintenance-app.md#transport-requests). Recording has worked on ABAP Platform 2023, importing such a request into another system has not been tried yet. The behavior definitions of these three objects have `strict` instead of `strict ( 2 )`, because SAP's transport API commits while saving and `strict ( 2 )` forbids that. Locks belong to one system and work at once in every client. `ZCL_AIB_VIEW_SETUP` and the demo setup record nothing.
 
 ## Setup by class
 
