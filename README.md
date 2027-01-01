@@ -21,6 +21,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | [ai-bridge-base](https://github.com/abap-ai-bridge/ai-bridge-base) | tools, authorization, audit | runs on ABAP Platform 2023 |
 | [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) | MCP protocol and server, start here for your own tool | runs, called from Claude Code |
 | [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori) | maintenance apps and HTTP entry point, from S/4HANA 2023 on | runs, apps not complete |
+| [ai-bridge-fiori-onprem](https://github.com/abap-ai-bridge/ai-bridge-fiori-onprem) | addition to the maintenance app: finds service definitions of SAP and those in normal customer packages, on-premise only, from S/4HANA 2023 on | runs on ABAP Platform 2023 |
 | [ai-bridge-agent](https://github.com/abap-ai-bridge/ai-bridge-agent) | ABAP calls a language model | runs with Claude, OpenAI not tested |
 | [ai-bridge-onprem](https://github.com/abap-ai-bridge/ai-bridge-onprem) | destination and API key for the agent, on-premise only | runs on ABAP Platform 2023 |
 | [ai-bridge-legacy](https://github.com/abap-ai-bridge/ai-bridge-legacy) | HTTP entry point and maintenance in SAP GUI, from 7.50 on | never run on an old release |
@@ -38,7 +39,7 @@ For every kind of system one repository describes the whole installation for the
 
 For a sandbox or training system from 2023 on, [ai-bridge-demo-install](https://github.com/abap-ai-bridge/ai-bridge-demo-install) adds the demos afterwards.
 
-Next: complete the maintenance app (texts per language, audit). Later: tools from service definitions, confirmation of writing tools, a data filter.
+Next: complete the maintenance app (texts per language, audit). Later: confirmation of writing tools, a data filter.
 
 ## Servers and processes
 
