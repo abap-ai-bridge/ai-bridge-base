@@ -90,10 +90,58 @@ CLASS ltcl_ping IMPLEMENTATION.
         APPEND VALUE #( name = `OUTPUT-KIN` text = `Kind` ) TO result-fields.
       WHEN `NO_OUTPUT`.
         CLEAR result-output.
+      WHEN `ENTRIES`.
+        result-fields[ 1 ]-max_entries = 2.
+      WHEN `DEFAULT`.
+        result-fields[ 1 ]-default = `A`.
     ENDCASE.
   ENDMETHOD.
   METHOD run.
     output-kind = output-kind && `A`.
+  ENDMETHOD.
+ENDCLASS.
+
+"! All limits that DEFINE can set
+CLASS ltcl_limits DEFINITION INHERITING FROM zcl_aib_tool FINAL.
+  PROTECTED SECTION.
+    METHODS define REDEFINITION.
+    METHODS run REDEFINITION.
+  PRIVATE SECTION.
+    TYPES:
+      BEGIN OF ty_line,
+        unit TYPE c LENGTH 3,
+      END OF ty_line.
+    DATA:
+      BEGIN OF input,
+        name  TYPE c LENGTH 12,
+        days  TYPE i,
+        lines TYPE STANDARD TABLE OF ty_line WITH EMPTY KEY,
+      END OF input,
+      BEGIN OF output,
+        days     TYPE i,
+        units    TYPE string_table,
+        password TYPE string,
+      END OF output.
+ENDCLASS.
+CLASS ltcl_limits IMPLEMENTATION.
+  METHOD define.
+    result = VALUE #(
+      activity = zif_aib_tool=>activity_read
+      input    = REF #( input )
+      output   = REF #( output )
+      fields   = VALUE #(
+        ( name = `INPUT-NAME`       text = `Name` min_length = 6 )
+        ( name = `INPUT-DAYS`       text = `Default 30` default = `30` )
+        ( name = `INPUT-LINES`      text = `Lines` min_entries = 1 max_entries = 2 )
+        ( name = `INPUT-LINES-UNIT` text = `Default PC` default = `PC` )
+        ( name = `OUTPUT-PASSWORD`  optional = abap_true ) ) ).
+  ENDMETHOD.
+  METHOD run.
+    output-days = input-days.
+    output-units = VALUE #( FOR line IN input-lines ( |{ line-unit }| ) ).
+    IF input-name = 'SECRET'.
+      output-password = `x`.
+    ENDIF.
   ENDMETHOD.
 ENDCLASS.
 
@@ -134,6 +182,8 @@ CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS second_call_starts_empty FOR TESTING.
     METHODS unknown_source FOR TESTING.
     METHODS mistakes_in_define FOR TESTING.
+    METHODS limits_in_schema FOR TESTING RAISING cx_static_check.
+    METHODS limits_in_call FOR TESTING.
 ENDCLASS.
 CLASS ltcl_test IMPLEMENTATION.
   METHOD toolset.
@@ -192,6 +242,8 @@ CLASS ltcl_test IMPLEMENTATION.
       exp = `productId: only digits are allowed.` ).
     cl_abap_unit_assert=>assert_equals( act = assign_role( `{"userName":"ANNA","roles":[],"days":99999999999}` )
                                         exp = `days: the value is not possible.` ).
+    cl_abap_unit_assert=>assert_equals( act = assign_role( `{"userName":" ","roles":[]}` )
+                                        exp = `userName: no spaces at the end.` ).
   ENDMETHOD.
   METHOD error_of_the_tool.
     cl_abap_unit_assert=>assert_equals( act = assign_role( `{"userName":"NOBODY","roles":[]}` )
@@ -213,5 +265,35 @@ CLASS ltcl_test IMPLEMENTATION.
                                         exp = `DEFINE names OUTPUT-KIN, but this field does not exist.` ).
     cl_abap_unit_assert=>assert_equals( act = call( NEW ltcl_ping( `NO_OUTPUT` ) )
                                         exp = `DEFINE must set ACTIVITY and OUTPUT.` ).
+    cl_abap_unit_assert=>assert_equals( act = call( NEW ltcl_ping( `ENTRIES` ) )
+                                        exp = `OUTPUT-KIND: MIN_ENTRIES and MAX_ENTRIES are only for tables.` ).
+    cl_abap_unit_assert=>assert_equals( act = call( NEW ltcl_ping( `DEFAULT` ) )
+                                        exp = `OUTPUT-KIND: DEFAULT is only for the input.` ).
+  ENDMETHOD.
+  METHOD limits_in_schema.
+    DATA(definition) = NEW ltcl_limits( )->zif_aib_tool~get_definition( ).
+    cl_abap_unit_assert=>assert_equals( act = definition-input_schema exp =
+      `{"type":"object","additionalProperties":false,"required":["name","lines"],"properties":{` &&
+      `"name":{"type":"string","maxLength":12,"minLength":6,"description":"Name"},` &&
+      `"days":{"type":"integer","description":"Default 30"},` &&
+      `"lines":{"type":"array","items":{"type":"object","additionalProperties":false,"required":[],` &&
+      `"properties":{"unit":{"type":"string","maxLength":3,"description":"Default PC"}}},` &&
+      `"minItems":1,"maxItems":2,"description":"Lines"}}}` ).
+    cl_abap_unit_assert=>assert_equals( act = definition-output_schema exp =
+      `{"type":"object","additionalProperties":false,"required":["days","units"],"properties":{` &&
+      `"days":{"type":"integer"},"units":{"type":"array","items":{"type":"string"}},` &&
+      `"password":{"type":"string"}}}` ).
+  ENDMETHOD.
+  METHOD limits_in_call.
+    DATA(tool) = NEW ltcl_limits( ).
+    " A default only counts if the field is missing
+    cl_abap_unit_assert=>assert_equals( act = call( tool = tool args = `{"name":"SECRET","lines":[{},{"unit":"KG"}]}` )
+                                        exp = `{"days":30,"units":["PC","KG"],"password":"x"}` ).
+    cl_abap_unit_assert=>assert_equals( act = call( tool = tool args = `{"name":"OTHERS","days":0,"lines":[{}]}` )
+                                        exp = `{"days":0,"units":["PC"]}` ).
+    LOOP AT VALUE string_table( ( `{"name":"SHORT","lines":[{}]}` ) ( `{"name":"OTHERS","lines":[]}` )
+                                ( `{"name":"OTHERS","lines":[{},{},{}]}` ) ) INTO DATA(args).
+      cl_abap_unit_assert=>assert_false( act = xsdbool( call( tool = tool args = args ) CP `{*` ) msg = args ).
+    ENDLOOP.
   ENDMETHOD.
 ENDCLASS.

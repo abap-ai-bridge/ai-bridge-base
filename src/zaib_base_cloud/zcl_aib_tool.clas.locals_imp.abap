@@ -54,14 +54,19 @@ CLASS lcl_schema DEFINITION FINAL.
     METHODS value
       IMPORTING type          TYPE REF TO cl_abap_typedescr
                 path          TYPE string
-                is_mandatory  TYPE abap_bool
+                min_length    TYPE i
       RETURNING VALUE(result) TYPE string
       RAISING   zcx_aib_tool.
     METHODS elementary
       IMPORTING type          TYPE REF TO cl_abap_typedescr
                 path          TYPE string
-                is_mandatory  TYPE abap_bool
+                min_length    TYPE i
       RETURNING VALUE(result) TYPE string
+      RAISING   zcx_aib_tool.
+    "! Settings that do not fit to the type would have no effect
+    METHODS check_field
+      IMPORTING type  TYPE REF TO cl_abap_typedescr
+                field TYPE zcl_aib_tool=>ty_field
       RAISING   zcx_aib_tool.
 ENDCLASS.
 CLASS lcl_schema IMPLEMENTATION.
@@ -96,8 +101,19 @@ CLASS lcl_schema IMPLEMENTATION.
       IF is_input = abap_true AND field-text IS INITIAL.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |DEFINE has no text for { component_path }.| ).
       ENDIF.
-      DATA(is_mandatory) = xsdbool( is_input = abap_true AND field-optional = abap_false ).
-      DATA(property) = value( type = component-type path = component_path is_mandatory = is_mandatory ).
+      check_field( type = component-type field = field ).
+      DATA(is_mandatory) = xsdbool( field-optional = abap_false AND field-default IS INITIAL ).
+      DATA(min_length) = field-min_length.
+      IF min_length = 0 AND is_input = abap_true AND is_mandatory = abap_true.
+        min_length = 1.
+      ENDIF.
+      DATA(property) = value( type = component-type path = component_path min_length = min_length ).
+      IF field-min_entries > 0.
+        property = |{ property },"minItems":{ field-min_entries }|.
+      ENDIF.
+      IF field-max_entries > 0.
+        property = |{ property },"maxItems":{ field-max_entries }|.
+      ENDIF.
       IF field-text IS NOT INITIAL.
         property = |{ property },"description":{ zcl_aib_json=>quote( field-text ) }|.
       ENDIF.
@@ -110,8 +126,7 @@ CLASS lcl_schema IMPLEMENTATION.
       ENDIF.
       DATA(json_name) = zcl_aib_json=>quote( lcl_names=>to_json( component-name ) ).
       APPEND |{ json_name }:\{{ property }\}| TO properties.
-      " The output always has all fields
-      IF is_mandatory = abap_true OR is_input = abap_false.
+      IF is_mandatory = abap_true.
         APPEND json_name TO mandatory.
       ENDIF.
     ENDLOOP.
@@ -123,13 +138,13 @@ CLASS lcl_schema IMPLEMENTATION.
   METHOD value.
     CASE type->kind.
       WHEN cl_abap_typedescr=>kind_elem.
-        result = elementary( type = type path = path is_mandatory = is_mandatory ).
+        result = elementary( type = type path = path min_length = min_length ).
       WHEN cl_abap_typedescr=>kind_struct.
         result = structure( type = type path = path ).
       WHEN cl_abap_typedescr=>kind_table.
-        DATA(line) = value( type         = CAST cl_abap_tabledescr( type )->get_table_line_type( )
-                            path         = path
-                            is_mandatory = is_input ).
+        DATA(line) = value( type       = CAST cl_abap_tabledescr( type )->get_table_line_type( )
+                            path       = path
+                            min_length = COND #( WHEN is_input = abap_true THEN 1 ) ).
         result = `"type":"array","items":{` && line && `}`.
       WHEN OTHERS.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |{ path }: a reference is not possible.| ).
@@ -159,8 +174,22 @@ CLASS lcl_schema IMPLEMENTATION.
       WHEN OTHERS.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |{ path }: this type is not possible.| ).
     ENDCASE.
-    IF is_mandatory = abap_true.
-      result = |{ result },"minLength":1|.
+    IF min_length > 0.
+      result = |{ result },"minLength":{ min_length }|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD check_field.
+    IF type->kind <> cl_abap_typedescr=>kind_table AND ( field-min_entries <> 0 OR field-max_entries <> 0 ).
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field-name }: MIN_ENTRIES and MAX_ENTRIES are only for tables.| ).
+    ENDIF.
+    IF type->kind <> cl_abap_typedescr=>kind_elem
+        AND ( field-allowed IS NOT INITIAL OR field-default IS NOT INITIAL OR field-min_length <> 0 ).
+      RAISE EXCEPTION NEW zcx_aib_tool(
+        message = |{ field-name }: ALLOWED, DEFAULT and MIN_LENGTH are only for single values.| ).
+    ENDIF.
+    IF is_input = abap_false AND field-default IS NOT INITIAL.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field-name }: DEFAULT is only for the input.| ).
     ENDIF.
   ENDMETHOD.
 
@@ -178,16 +207,22 @@ ENDCLASS.
 CLASS lcl_mapper DEFINITION FINAL.
   PUBLIC SECTION.
     METHODS constructor
-      IMPORTING args TYPE REF TO zcl_aib_json.
+      IMPORTING args   TYPE REF TO zcl_aib_json
+                fields TYPE zcl_aib_tool=>tt_field.
+    "! @parameter path | INPUT, INPUT-FIELD and so on
     METHODS read
       IMPORTING node   TYPE zcl_aib_json=>ty_node
                 target TYPE REF TO data
+                path   TYPE string
       RAISING   zcx_aib_tool.
+    "! @parameter path | OUTPUT, OUTPUT-FIELD and so on
     METHODS write
       IMPORTING source        TYPE REF TO data
+                path          TYPE string
       RETURNING VALUE(result) TYPE string.
   PRIVATE SECTION.
     DATA args TYPE REF TO zcl_aib_json.
+    DATA fields TYPE zcl_aib_tool=>tt_field.
     METHODS read_value
       IMPORTING node   TYPE zcl_aib_json=>ty_node
                 target TYPE REF TO data
@@ -199,6 +234,7 @@ ENDCLASS.
 CLASS lcl_mapper IMPLEMENTATION.
   METHOD constructor.
     me->args = args.
+    me->fields = fields.
   ENDMETHOD.
 
   METHOD read.
@@ -212,18 +248,26 @@ CLASS lcl_mapper IMPLEMENTATION.
       WHEN cl_abap_typedescr=>kind_struct.
         ASSIGN target->* TO <target>.
         LOOP AT CAST cl_abap_structdescr( type )->get_components( ) INTO DATA(component).
+          DATA(component_path) = |{ path }-{ component-name }|.
           DATA(member) = args->child( parent_id = node-id name = lcl_names=>to_json( component-name ) ).
           IF member-id = 0.
-            CONTINUE.
+            READ TABLE fields INTO DATA(field) WITH KEY name = component_path.
+            IF sy-subrc <> 0 OR field-default IS INITIAL.
+              CONTINUE.
+            ENDIF.
+            member-name = lcl_names=>to_json( component-name ).
+            member-value = field-default.
           ENDIF.
           ASSIGN COMPONENT component-name OF STRUCTURE <target> TO <component>.
-          read( node = member target = REF #( <component> ) ).
+          read( node = member target = REF #( <component> ) path = component_path ).
         ENDLOOP.
       WHEN cl_abap_typedescr=>kind_table.
         ASSIGN target->* TO <table>.
         LOOP AT args->children( node-id ) INTO DATA(entry).
+          " For error texts
+          entry-name = node-name.
           CREATE DATA line LIKE LINE OF <table>.
-          read( node = entry target = line ).
+          read( node = entry target = line path = path ).
           ASSIGN line->* TO <line>.
           APPEND <line> TO <table>.
         ENDLOOP.
@@ -242,6 +286,11 @@ CLASS lcl_mapper IMPLEMENTATION.
       RETURN.
     ENDIF.
     CASE type->type_kind.
+      WHEN cl_abap_typedescr=>typekind_char.
+        " An assignment would silently drop them, and a text of spaces would be initial
+        IF strlen( value ) > 0 AND substring( val = value off = strlen( value ) - 1 ) = ` `.
+          RAISE EXCEPTION NEW zcx_aib_tool( message = |{ node-name }: no spaces at the end.| ).
+        ENDIF.
       WHEN cl_abap_typedescr=>typekind_num.
         " An assignment would silently drop everything that is not a digit
         IF value CN `0123456789`.
@@ -276,15 +325,19 @@ CLASS lcl_mapper IMPLEMENTATION.
       WHEN cl_abap_typedescr=>kind_struct.
         ASSIGN source->* TO <source>.
         LOOP AT CAST cl_abap_structdescr( type )->get_components( ) INTO DATA(component).
+          DATA(component_path) = |{ path }-{ component-name }|.
           ASSIGN COMPONENT component-name OF STRUCTURE <source> TO <component>.
+          IF <component> IS INITIAL AND line_exists( fields[ name = component_path optional = abap_true ] ).
+            CONTINUE.
+          ENDIF.
           APPEND zcl_aib_json=>quote( lcl_names=>to_json( component-name ) ) && `:`
-              && write( REF #( <component> ) ) TO parts.
+              && write( source = REF #( <component> ) path = component_path ) TO parts.
         ENDLOOP.
         result = `{` && concat_lines_of( table = parts sep = `,` ) && `}`.
       WHEN cl_abap_typedescr=>kind_table.
         ASSIGN source->* TO <table>.
         LOOP AT <table> ASSIGNING <line>.
-          APPEND write( REF #( <line> ) ) TO parts.
+          APPEND write( source = REF #( <line> ) path = path ) TO parts.
         ENDLOOP.
         result = `[` && concat_lines_of( table = parts sep = `,` ) && `]`.
       WHEN OTHERS.

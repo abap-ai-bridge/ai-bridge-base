@@ -10,10 +10,18 @@ CLASS zcl_aib_tool DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
         name     TYPE string,
         "! For the model. Mandatory for every field of the input
         text     TYPE string,
-        "! Only for the input: the field may be missing and is initial then
+        "! Input: the field may be missing and is initial then. Output: it is left out if it is initial
         optional TYPE abap_bool,
+        "! Only for the input: the field may be missing and has this value then. Write it as in JSON, and name it in TEXT
+        default  TYPE string,
         "! If only certain values are possible
         allowed  TYPE string_table,
+        "! Only for texts. Without it a mandatory text has at least one character
+        min_length TYPE i,
+        "! Only for tables
+        min_entries TYPE i,
+        "! Only for tables
+        max_entries TYPE i,
       END OF ty_field,
       tt_field TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY,
       BEGIN OF ty_tool,
@@ -59,16 +67,16 @@ CLASS zcl_aib_tool IMPLEMENTATION.
       CATCH zcx_aib_json INTO DATA(error).
         RAISE EXCEPTION NEW zcx_aib_tool( message = `The input is not a valid JSON object.` previous = error ).
     ENDTRY.
-    DATA(mapper) = NEW lcl_mapper( args ).
+    DATA(mapper) = NEW lcl_mapper( args = args fields = tool-fields ).
     IF tool-input IS BOUND.
       ASSIGN tool-input->* TO <input>.
       CLEAR <input>.
-      mapper->read( node = VALUE #( id = zcl_aib_json=>root_id ) target = tool-input ).
+      mapper->read( node = VALUE #( id = zcl_aib_json=>root_id ) target = tool-input path = `INPUT` ).
     ENDIF.
     ASSIGN tool-output->* TO <output>.
     CLEAR <output>.
     run( ).
-    result-json = mapper->write( tool-output ).
+    result-json = mapper->write( source = tool-output path = `OUTPUT` ).
     result-row_count = 1.
   ENDMETHOD.
 ENDCLASS.
