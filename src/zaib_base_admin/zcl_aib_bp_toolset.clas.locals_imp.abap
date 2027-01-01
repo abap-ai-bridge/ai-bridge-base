@@ -71,7 +71,7 @@ CLASS lhc_toolset IMPLEMENTATION.
                         %fail-cause = if_abap_behv=>cause-unauthorized ) TO failed-toolset.
         APPEND VALUE #( %cid = entity-%cid %key = entity-%key %is_draft = entity-%is_draft
                         %element-toolset = if_abap_behv=>mk-on
-                        %msg = new_message_with_text( text = zcl_aib_admin=>not_allowed( entity-toolset ) ) )
+                        %msg = NEW zcx_aib_message( text = zcl_aib_admin=>not_allowed( entity-toolset ) ) )
           TO reported-toolset.
       ENDIF.
     ENDLOOP.
@@ -124,7 +124,7 @@ CLASS lhc_toolset IMPLEMENTATION.
           APPEND VALUE #( %tky = toolset-%tky ) TO failed-toolset.
           APPEND VALUE #( %tky        = toolset-%tky
                           %state_area = 'CHECK'
-                          %msg        = new_message_with_text( text = error->get_text( ) ) ) TO reported-toolset.
+                          %msg        = NEW zcx_aib_message( text = error->get_text( ) ) ) TO reported-toolset.
       ENDTRY.
     ENDLOOP.
   ENDMETHOD.
@@ -132,21 +132,21 @@ CLASS lhc_toolset IMPLEMENTATION.
   METHOD record_changes.
     DATA(transport) = zcl_aib_transport=>get( ).
     IF transport->is_allowed( 'ZAIB_TOOLSET' ) = abap_false.
-      APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
-                                    text     = zcl_aib_transport=>not_recorded( ) ) TO reported-%other.
+      APPEND NEW zcx_aib_message( severity = if_abap_behv_message=>severity-information
+                                  text     = zcl_aib_transport=>not_recorded( ) ) TO reported-%other.
       RETURN.
     ENDIF.
     DATA rows TYPE STANDARD TABLE OF zaib_toolset WITH EMPTY KEY.
     rows = VALUE #( FOR key IN keys ( toolset = key-toolset ) ).
     TRY.
         DATA(request) = transport->record( table = 'ZAIB_TOOLSET' rows = rows ).
-        APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
-                                      text     = zcl_aib_transport=>recorded( request ) ) TO reported-%other.
+        APPEND NEW zcx_aib_message( severity = if_abap_behv_message=>severity-information
+                                    text     = zcl_aib_transport=>recorded( request ) ) TO reported-%other.
       CATCH zcx_aib_tool INTO DATA(error).
         LOOP AT keys INTO DATA(failed_key).
           APPEND VALUE #( %tky = failed_key-%tky ) TO failed-toolset.
           APPEND VALUE #( %tky = failed_key-%tky
-                          %msg = new_message_with_text( text = error->get_text( ) ) ) TO reported-toolset.
+                          %msg = NEW zcx_aib_message( text = error->get_text( ) ) ) TO reported-toolset.
         ENDLOOP.
     ENDTRY.
   ENDMETHOD.

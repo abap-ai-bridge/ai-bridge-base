@@ -304,9 +304,10 @@ CLASS ltcl_tool IMPLEMENTATION.
     cl_abap_unit_assert=>assert_char_cp( act = transport->log exp = |*ZAIB_TOOL:1;ZAIB_TOOL_FIELD:{ fields };*| ).
   ENDMETHOD.
   METHOD failed_recording_stops_saving.
-    transport->error = `No request`.
+    " Longer than the 50 characters that NEW_MESSAGE_WITH_TEXT shows
+    transport->error = `Not saved: you have no open customizing request for it. Run class ZCL_AIB_NEW_REQUEST first.`.
     create_tool( ).
-    cl_abap_unit_assert=>assert_equals( act = commit( ) exp = `No request` ).
+    cl_abap_unit_assert=>assert_equals( act = commit( ) exp = transport->error ).
     SELECT SINGLE FROM zaib_tool FIELDS @abap_true WHERE tool_name = 'test_orders' INTO @DATA(is_saved).
     cl_abap_unit_assert=>assert_initial( is_saved ).
   ENDMETHOD.

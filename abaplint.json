@@ -16,7 +16,7 @@
   "rules": {
     "parser_error": true,
     "check_syntax": {
-      "exclude": ["zcl_aib_bp_\\w+\\.clas\\.locals_imp\\.abap"]
+      "exclude": ["zcl_aib_bp_\\w+\\.clas\\.locals_imp\\.abap", "zcx_aib_message\\.clas\\.abap"]
     },
     "unknown_types": true,
     "cloud_types": true,

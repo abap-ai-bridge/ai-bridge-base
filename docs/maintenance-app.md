@@ -2,7 +2,7 @@
 
 This guide is for everybody who decides which data of the ABAP system an AI may use. Model connections and limits of processes have their own app in ai-bridge-agent, see [its guide](https://github.com/abap-ai-bridge/ai-bridge-agent/blob/main/docs/maintenance-app.md).
 
-**Not for production yet.** Recording in transport requests is new and has only been tried with a small test object, not with the app. Behavior for users with restricted authorizations has not been tested.
+**Not for production yet.** Recording in transport requests is new. It has worked in one system, importing such a request into another system has not been tried. Behavior for users with restricted authorizations has not been tested.
 
 This guide uses the English labels. With a German logon the labels are in German, messages stay in English.
 
