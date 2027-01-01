@@ -1,9 +1,0 @@
-projection;
-strict ( 2 );
-
-define behavior for ZC_AIB_LockTP alias ObjectLock
-use etag
-{
-  use action setLock;
-  use action removeLock;
-}

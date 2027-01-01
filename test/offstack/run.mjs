@@ -2,7 +2,7 @@
 // Not covered here: DCL, client handling, real authorizations. Those tests only run in the system.
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -14,7 +14,7 @@ mkdirSync(build);
 cpSync(join(root, "src"), join(build, "src"), {
   recursive: true,
   // CDS, DCL, RAP and authorization objects cannot be transpiled
-  filter: (path) => basename(path) !== "zaib_base_admin" && !/\.(suso|auth)\.xml$/.test(path),
+  filter: (path) => !/\.(suso|auth)\.xml$/.test(path),
 });
 cpSync(join(root, "test/offstack/setup.mjs"), join(build, "setup.mjs"));
 writeFileSync(join(build, "abap_transpile.json"), JSON.stringify({

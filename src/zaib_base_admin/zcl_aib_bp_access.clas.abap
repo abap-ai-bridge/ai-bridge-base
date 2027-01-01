@@ -1,5 +1,0 @@
-"! Behavior of ZR_AIB_AccessTP
-CLASS zcl_aib_bp_access DEFINITION PUBLIC ABSTRACT FINAL FOR BEHAVIOR OF zr_aib_accesstp.
-ENDCLASS.
-CLASS zcl_aib_bp_access IMPLEMENTATION.
-ENDCLASS.
