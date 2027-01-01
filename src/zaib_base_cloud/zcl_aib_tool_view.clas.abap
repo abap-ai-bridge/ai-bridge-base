@@ -307,9 +307,16 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
   METHOD view_components.
     DATA type_descr TYPE REF TO cl_abap_typedescr.
     DATA view_descr TYPE REF TO cl_abap_structdescr.
-    cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = source
-                                         RECEIVING  p_descr_ref    = type_descr
-                                         EXCEPTIONS type_not_found = 1 ).
+    DATA error TYPE REF TO cx_root.
+    TRY.
+        cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = source
+                                             RECEIVING  p_descr_ref    = type_descr
+                                             EXCEPTIONS type_not_found = 1 ).
+      CATCH cx_root INTO error.
+        " View of SAP that is not released for ABAP Cloud. Older releases do not know the exception class.
+        RAISE EXCEPTION TYPE zcx_aib_tool
+          EXPORTING message = |View { source } is not released for ABAP Cloud.| previous = error.
+    ENDTRY.
     IF sy-subrc <> 0 OR type_descr->kind <> cl_abap_typedescr=>kind_struct.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |View { source } not found.|.
     ENDIF.
