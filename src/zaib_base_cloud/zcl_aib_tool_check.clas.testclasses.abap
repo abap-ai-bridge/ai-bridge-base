@@ -35,6 +35,7 @@ CLASS ltcl_check DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL
     METHODS bad_protection FOR TESTING.
     METHODS good_protection FOR TESTING.
     METHODS toolset_with_gaps FOR TESTING.
+    METHODS confirmation FOR TESTING.
     CLASS-DATA environment TYPE REF TO if_osql_test_environment.
     CLASS-METHODS class_setup.
     CLASS-METHODS class_teardown.
@@ -88,6 +89,13 @@ CLASS ltcl_check IMPLEMENTATION.
     DATA(changed) = tool( ).
     CLEAR changed-description.
     cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `Description*` ).
+  ENDMETHOD.
+  METHOD confirmation.
+    DATA(changed) = tool( 'D' ).
+    changed-confirmation = 'X'.
+    cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `The confirmation*` ).
+    changed-confirmation = zif_aib_catalog=>confirmation-mandatory.
+    cl_abap_unit_assert=>assert_initial( message_for( tool = changed fields = fields( ) ) ).
   ENDMETHOD.
   METHOD no_mandatory_filter.
     DATA(changed) = fields( ).

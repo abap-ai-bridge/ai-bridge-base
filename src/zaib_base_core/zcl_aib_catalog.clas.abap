@@ -27,7 +27,7 @@ ENDCLASS.
 CLASS zcl_aib_catalog IMPLEMENTATION.
   METHOD zif_aib_catalog~read_all.
     DATA rows TYPE tt_row.
-    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
+    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description, t~confirmation,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, s~is_protected, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
@@ -40,7 +40,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       WHERE a~access_id = @access_id AND a~kind <> @zif_aib_catalog=>kind-process
       ORDER BY t~tool_name
       INTO CORRESPONDING FIELDS OF TABLE @rows.
-    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
+    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description, t~confirmation,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, s~is_protected, z~enabled, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
@@ -63,7 +63,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     IF tool_name <> tool.
       RETURN. " too long: the truncated name could match a different tool
     ENDIF.
-    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
+    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description, t~confirmation,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, s~is_protected, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
@@ -76,7 +76,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       WHERE a~access_id = @access_id AND a~kind <> @zif_aib_catalog=>kind-process
         AND t~tool_name = @tool_name
       INTO CORRESPONDING FIELDS OF TABLE @rows.
-    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
+    SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description, t~confirmation,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, s~is_protected, z~enabled, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,

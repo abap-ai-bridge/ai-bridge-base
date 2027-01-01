@@ -1,11 +1,13 @@
 "! Call chain: the same checks for list and call.
 "! Inbound calls only reach servers, outbound calls only processes.
 "! A tool that writes needs an access point with MAY_WRITE and its own activity in ZAIB_TOOL.
-"! Not yet: agent approval, confirmation.
+"! Before it runs a person is asked, if the client can do that and the tool does not rule it out.
+"! Not yet: agent approval.
 CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_invoker.
     CONSTANTS max_out_chars TYPE i VALUE 200000.
+    CONSTANTS max_question_chars TYPE i VALUE 3500. " Claude shows 4000
     CONSTANTS:
       BEGIN OF reason_code,
         access     TYPE c LENGTH 1 VALUE '1', " does not belong to this access point
@@ -18,6 +20,7 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
         role       TYPE c LENGTH 1 VALUE '5', " no authorization
         definition TYPE c LENGTH 1 VALUE 'D', " configuration or view is broken
         protection TYPE c LENGTH 1 VALUE 'P', " cannot hide the real values, but the toolset demands it
+        confirmation TYPE c LENGTH 1 VALUE 'C', " a person must agree, but the client cannot ask
       END OF reason_code.
     METHODS constructor
       IMPORTING catalog    TYPE REF TO zif_aib_catalog
@@ -25,7 +28,8 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 factory    TYPE REF TO zif_aib_factory
                 limiter    TYPE REF TO zif_aib_limiter
                 audit      TYPE REF TO zif_aib_audit
-                tx         TYPE REF TO zif_aib_tx.
+                tx         TYPE REF TO zif_aib_tx
+                confirmer  TYPE REF TO zif_aib_confirmer OPTIONAL.
   PRIVATE SECTION.
     CONSTANTS about_placeholders TYPE string
       VALUE `Values such as CUSTOMER_K7M2QX are placeholders for real data. Use them exactly as they are written, ` &
@@ -43,6 +47,7 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA limiter TYPE REF TO zif_aib_limiter.
     DATA audit   TYPE REF TO zif_aib_audit.
     DATA tx      TYPE REF TO zif_aib_tx.
+    DATA confirmer TYPE REF TO zif_aib_confirmer.
     METHODS is_usable
       IMPORTING status        TYPE c
       RETURNING VALUE(result) TYPE abap_bool.
@@ -55,6 +60,22 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING tool          TYPE REF TO zif_aib_tool
                 vault         TYPE REF TO zif_aib_vault
       RETURNING VALUE(result) TYPE string.
+    "! Asks the person or reads the answer. Commits, because nothing of the tool has run yet.
+    "! @parameter result | initial: the tool may run now
+    METHODS confirm
+      IMPORTING context       TYPE zif_aib_invoker=>ty_context
+                entry         TYPE zif_aib_catalog=>ty_entry
+                tool          TYPE REF TO zif_aib_tool
+                request       TYPE zif_aib_tool=>ty_request
+                answer        TYPE zif_aib_invoker=>ty_answer
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome
+      RAISING   zcx_aib_tool cx_uuid_error cx_abap_message_digest.
+    "! For tools that do not describe the call themselves
+    METHODS default_question
+      IMPORTING entry         TYPE zif_aib_catalog=>ty_entry
+                args_json     TYPE string
+      RETURNING VALUE(result) TYPE string
+      RAISING   zcx_aib_json.
 ENDCLASS.
 CLASS zcl_aib_invoker IMPLEMENTATION.
   METHOD constructor.
@@ -64,6 +85,10 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     me->limiter = limiter.
     me->audit   = audit.
     me->tx      = tx.
+    me->confirmer = confirmer.
+    IF confirmer IS NOT BOUND.
+      CREATE OBJECT me->confirmer TYPE zcl_aib_confirmer.
+    ENDIF.
   ENDMETHOD.
 
   METHOD zif_aib_invoker~list.
@@ -129,6 +154,12 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     ELSE.
       log_level = entry-log_sap.
       verdict = check( context = context entry = entry ).
+      IF verdict-reason IS INITIAL
+          AND verdict-def-activity <> zif_aib_tool=>activity_read
+          AND entry-confirmation = zif_aib_catalog=>confirmation-mandatory
+          AND context-can_ask = abap_false.
+        verdict-reason = reason_code-confirmation.
+      ENDIF.
       " Only calls that would run count. The commit below releases the counter right away.
       IF verdict-reason IS INITIAL
           AND limiter->exceeded( access_id     = context-access_id
@@ -168,6 +199,9 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       IF verdict-reason = reason_code-limit.
         result-status = zif_aib_invoker=>status-limit.
         result-message = `Too many calls, try again in a minute.`.
+      ELSEIF verdict-reason = reason_code-confirmation.
+        result-status = zif_aib_invoker=>status-error.
+        result-message = `Nothing was changed. A person must confirm this tool, and this client cannot ask.`.
       ENDIF.
       audit->finish( call_id = audit_entry-call_id outcome = result-status
                      message = verdict-message ).
@@ -188,11 +222,21 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
                        args_json   = args_json ).
         request-args_json = args_json.
         request-max_rows  = entry-max_rows.
-        tool_result = verdict-tool->execute( request ).
+        IF verdict-def-activity <> zif_aib_tool=>activity_read
+            AND entry-confirmation <> zif_aib_catalog=>confirmation-never
+            AND context-can_ask = abap_true.
+          result = confirm( context = context entry = entry tool = verdict-tool request = request answer = answer ).
+          IF result-status = zif_aib_invoker=>status-declined.
+            log_message = result-message.
+          ENDIF.
+        ENDIF.
+        IF result-status IS INITIAL.
+          tool_result = verdict-tool->execute( request ).
+        ENDIF.
         IF strlen( tool_result-json ) > max_out_chars.
           RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Result too large, use narrower filters.`.
         ENDIF.
-        IF verdict-def-activity <> zif_aib_tool=>activity_read.
+        IF verdict-def-activity <> zif_aib_tool=>activity_read AND result-status IS INITIAL.
           " Before anybody hears of a success. The audit follows with its own commit.
           CREATE OBJECT after_save
             EXPORTING
@@ -208,7 +252,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
           result-message = |The data was saved, but the answer failed. Do not repeat the call. |
                         && |Reference { audit_entry-call_id }.|.
           log_message    = after_save->get_error( ).
-        ELSE.
+        ELSEIF result-status IS INITIAL.
           result-status = zif_aib_invoker=>status-success.
           result-json   = tool_result-json.
         ENDIF.
@@ -237,6 +281,70 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
                      row_count = tool_result-row_count
                      message   = log_message ).
       tx->save_log( ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD confirm.
+    DATA subject TYPE zif_aib_confirmer=>ty_subject.
+    DATA question TYPE string.
+    DATA json_error TYPE REF TO zcx_aib_json.
+    question = tool->describe_call( request ).
+    tx->discard( ). " the description only reads, and its data may be old when the tool runs
+    IF question IS INITIAL.
+      TRY.
+          question = default_question( entry = entry args_json = request-args_json ).
+        CATCH zcx_aib_json INTO json_error.
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = json_error->get_text( ).
+      ENDTRY.
+    ENDIF.
+    IF strlen( question ) > max_question_chars.
+      " Nobody can agree to something that is cut off
+      RAISE EXCEPTION TYPE zcx_aib_tool
+        EXPORTING message = `Nothing was changed. The input is too long for a question to the person, split the change.`.
+    ENDIF.
+    subject-access_id = context-access_id.
+    subject-tool      = entry-tool_name.
+    subject-args_json = request-args_json.
+    subject-question  = question.
+    CASE answer-action.
+      WHEN zif_aib_invoker=>action-accept.
+        IF confirmer->take( question_id = answer-question_id subject = subject ) = abap_true.
+          tx->save_log( ). " before the tool runs, so that the answer is used up in any case
+          RETURN.
+        ENDIF.
+        " Too late, used already or meant for something else: ask again
+      WHEN zif_aib_invoker=>action-decline OR zif_aib_invoker=>action-cancel.
+        confirmer->take( question_id = answer-question_id subject = subject ).
+        tx->save_log( ).
+        result-status = zif_aib_invoker=>status-declined.
+        IF answer-action = zif_aib_invoker=>action-decline.
+          result-message = `Nothing was changed, the person declined. Do not try again unless the person asks for it.`.
+        ELSE.
+          result-message = `Nothing was changed, the person did not answer the question.`.
+        ENDIF.
+        RETURN.
+    ENDCASE.
+    result-status      = zif_aib_invoker=>status-question.
+    result-message     = question.
+    result-question_id = confirmer->ask( subject ).
+    tx->save_log( ).
+  ENDMETHOD.
+
+  METHOD default_question.
+    DATA args TYPE REF TO zcl_aib_json.
+    DATA node TYPE zcl_aib_json=>ty_node.
+    DATA values TYPE string.
+    args = zcl_aib_json=>parse_string( args_json ).
+    LOOP AT args->children( ) INTO node.
+      IF values IS NOT INITIAL.
+        values = values && `, `.
+      ENDIF.
+      " As JSON: the quotes show where a text from the model starts and ends
+      values = values && node-name && ` = ` && args->to_json( node-id ).
+    ENDLOOP.
+    result = |Change data in SAP with { entry-tool_name }? { entry-description }|.
+    IF values IS NOT INITIAL.
+      result = |{ result } Input: { values }|.
     ENDIF.
   ENDMETHOD.
 

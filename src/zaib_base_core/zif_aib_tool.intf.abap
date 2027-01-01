@@ -1,6 +1,5 @@
 "! Contract of a tool. No COMMIT and no ROLLBACK inside a tool, the call chain commits a writing tool
 "! after success and only then reports it. A tool that calls an SAP function with its own COMMIT has to say so in its class.
-"! Not yet: precheck, elicitation.
 INTERFACE zif_aib_tool PUBLIC.
   CONSTANTS activity_read TYPE c LENGTH 2 VALUE '03'.
   CONSTANTS activity_create TYPE c LENGTH 2 VALUE '01'.
@@ -30,5 +29,13 @@ INTERFACE zif_aib_tool PUBLIC.
   METHODS execute
     IMPORTING request       TYPE ty_request
     RETURNING VALUE(result) TYPE ty_result
+    RAISING   zcx_aib_tool.
+  "! Only for writing tools: the question to the person before EXECUTE, for example "Release order 4711 over 12,000 EUR?".
+  "! Plain text in one paragraph. It only reads, and it is called again when the person has agreed: if the text
+  "! is different then, the person is asked again. Initial or not implemented: the question shows tool and arguments.
+  "! @raising zcx_aib_tool | the call makes no sense, so nobody has to be asked. The model may see the text
+  METHODS describe_call DEFAULT IGNORE
+    IMPORTING request       TYPE ty_request
+    RETURNING VALUE(result) TYPE string
     RAISING   zcx_aib_tool.
 ENDINTERFACE.
