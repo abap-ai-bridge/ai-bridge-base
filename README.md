@@ -50,14 +50,14 @@ A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory
 Every access point and every toolset has two settings:
 
 - `LOG_SAP` is for `ZAIB_AUDIT`.
-- `LOG_EDGE` is for an MCP server in front of SAP, which does not exist yet. Until then it has no effect.
+- `LOG_EDGE` is for an MCP server in front of SAP, the [edge](https://github.com/abap-ai-bridge/ai-bridge-edge). It gets the value with the list of tools and applies it to its own log.
 
-| Value | What `ZAIB_AUDIT` gets |
+| Value | What the log gets |
 | --- | --- |
 | `F` full | every call with its arguments |
 | `S` short | every call without the arguments |
 | `N` none | only refused, failed and writing calls, without the arguments |
-| empty | at an access point: the toolset decides. At a toolset: full |
+| empty | at an access point: the toolset decides. At a toolset: full, for `LOG_EDGE` the setting of the edge |
 
 The access point wins over the toolset. The data that a tool returns is never logged. The message of a failed call stays in the log even at `S` and `N` and can name a value from the arguments.
 

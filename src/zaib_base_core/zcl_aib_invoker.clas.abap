@@ -71,6 +71,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       tool-read_only     = boolc( verdict-def-activity = zif_aib_tool=>activity_read ).
       tool-destructive   = boolc( verdict-def-activity <> zif_aib_tool=>activity_read
                               AND verdict-def-activity <> zif_aib_tool=>activity_create ).
+      tool-log_edge      = entry-log_edge.
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.
