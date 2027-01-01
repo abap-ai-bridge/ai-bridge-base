@@ -35,7 +35,8 @@ For every kind of system one repository describes the whole installation for the
 | S/4HANA from 2023 on | [ai-bridge-s4-install](https://github.com/abap-ai-bridge/ai-bridge-s4-install) |
 | an older system from 7.50 on | [ai-bridge-legacy-install](https://github.com/abap-ai-bridge/ai-bridge-legacy-install), never run on such a system yet |
 | ABAP Cloud (BTP, Public Cloud), or only ABAP Cloud allowed | [ai-bridge-cloud-install](https://github.com/abap-ai-bridge/ai-bridge-cloud-install), not tested. The agent cannot call a model there yet |
-| a sandbox or training system from 2023 on, with demos | [ai-bridge-demo-install](https://github.com/abap-ai-bridge/ai-bridge-demo-install) |
+
+For a sandbox or training system from 2023 on, [ai-bridge-demo-install](https://github.com/abap-ai-bridge/ai-bridge-demo-install) adds the demos afterwards.
 
 Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
 
