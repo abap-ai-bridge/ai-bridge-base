@@ -9,22 +9,29 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | `ZAIB_BASE_JSON` | reading and writing JSON and UTF-8 |
 | `ZAIB_BASE_CORE` | catalog, authorization, call chain, audit |
 | `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
-| `ZAIB_BASE_ADMIN` | maintenance app for toolsets, tools, access points and locks (RAP, Fiori elements) |
 
-Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax and `CLOUD` in 7.50 syntax, as the foundation for an edition for systems from 7.50 on. That edition does not exist yet, and nothing has run below 2023.
+All editions of the bridge use this repository, so it holds only what runs on every release from 7.50 on and in ABAP Cloud. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax, `CLOUD` in 7.50 syntax. So far everything has run on ABAP Platform 2023 only, other releases and ABAP Cloud are checked with abaplint.
 
 Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.** The maintenance app therefore only releases tools on views with `@AccessControl.authorizationCheck: #MANDATORY`: then the system refuses to read the view if the DCL is missing.
 
 ## Repositories
 
-| Repository | Content | State, end of December 2026 |
+| Repository | Content | State, January 2027 |
 | --- | --- | --- |
-| [ai-bridge-base](https://github.com/abap-ai-bridge/ai-bridge-base) | tools, authorization, audit, maintenance app | runs on ABAP Platform 2023, maintenance app not complete |
-| [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) | MCP server, start here for your own tool | runs, called from Claude Code |
+| [ai-bridge-base](https://github.com/abap-ai-bridge/ai-bridge-base) | tools, authorization, audit | runs on ABAP Platform 2023 |
+| [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) | MCP protocol and server, start here for your own tool | runs, called from Claude Code |
+| [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori) | maintenance apps and HTTP entry point, from S/4HANA 2023 on | runs, apps not complete |
 | [ai-bridge-agent](https://github.com/abap-ai-bridge/ai-bridge-agent) | ABAP calls a language model | runs with Claude, OpenAI not tested |
+| [ai-bridge-onprem](https://github.com/abap-ai-bridge/ai-bridge-onprem) | destination and API key for the agent, on-premise only | runs on ABAP Platform 2023 |
 | [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) | tools for test users and roles, not for production | runs |
 | [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo) | demos with sample data for presentations and training, not for production | runs |
 | [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
+
+| You have | Install |
+| --- | --- |
+| S/4HANA from 2023 on | ai-bridge-fiori. It brings base, mcp and agent with it. Add ai-bridge-onprem if ABAP itself shall ask a model |
+| an older system from 7.50 on | not possible yet, HTTP entry point and maintenance are missing |
+| ABAP Cloud (BTP, Public Cloud) | ai-bridge-fiori, not tested. The agent cannot call a model there yet |
 
 Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
 
@@ -69,29 +76,7 @@ Classes that implement `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG` themselves keep 
 
 ## Maintenance app
 
-Step-by-step guide for the people who maintain the settings: [docs/maintenance-app.md](docs/maintenance-app.md).
-
-The app creates and changes toolsets, view tools with their fields, and access points with their toolsets or tools. It also locks and unlocks all three. The unit tests are green on ABAP Platform 2023, access points and locks were also tried there with demo data, and the user interface was checked in the browser. Not tested yet: users with restricted authorizations, and the import with abapGit into a new system. Tool descriptions per language still need a setup class or SE16.
-
-The labels are in English and German, the language of the logon decides. For all other languages the app is in English. Messages of the checks are in English only.
-
-1. Open the service binding `ZUI_AIB_ADMIN_O4` in ADT. After an installation with abapGit choose *Publish* first.
-2. Select `Toolset`, `Tool`, `AccessPoint` or `ObjectLock` and choose *Preview*.
-3. Create a toolset and release it.
-4. Create a tool with toolset, CDS view and description, then *Add Fields of the View*. Give at least one field the role *Mandatory filter*, save and release.
-5. Create an access point. A server gets toolsets, a process gets single tools that are switched on. Save and release. The kind cannot be changed after the first save.
-
-A new entry starts as a draft that no client sees. *Release* checks view, access control, fields and mandatory filter. A released tool is checked again with every change. *Add Fields of the View* works only in edit mode, so nobody offers new fields to the AI without having seen them. Only entries in status draft can be deleted, a toolset only without tools and access points, a tool only if no process has it.
-
-| Who may change what | Authorization with activity 02 |
-| --- | --- |
-| toolsets and their tools | `ZAIB_TOOL` for the toolset |
-| access points, including *Offers Writing Tools* | `ZAIB_ACC` for the access point |
-| add a toolset or tool to an access point, switch a tool on | `ZAIB_ACC` for the access point and `ZAIB_TOOL` for the toolset |
-
-Locks have their own object `ZAIB_LOCK` for kind and name in upper case, so somebody can lock in an emergency without maintaining anything: activity 03 shows locks, 05 locks, 95 unlocks. *Lock* only accepts names that exist, because a lock with a typing error would do nothing. A lock works from the next call on.
-
-The user only sees what they may maintain. Toolsets, tools and access points are customizing: the app records them in a transport request and changes nothing in a client that is closed for customizing, see [Transport requests](docs/maintenance-app.md#transport-requests). Recording has worked on ABAP Platform 2023, importing such a request into another system has not been tried yet. The behavior definitions of these three objects have `strict` instead of `strict ( 2 )`, because SAP's transport API commits while saving and `strict ( 2 )` forbids that. Locks belong to one system and work at once in every client. `ZCL_AIB_VIEW_SETUP` records nothing.
+The app for toolsets, tools, access points and locks needs release 2023 and is in [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#app-for-tools-and-access-points).
 
 ## Setup by class
 
@@ -99,9 +84,11 @@ For a view tool `ZCL_AIB_VIEW_SETUP` does it in one call and checks the result. 
 
 ## Installation
 
-Use the [abapgit-installation-kit](https://github.com/brandeis-consulting/abapgit-installation-kit) with `https://github.com/abap-ai-bridge/ai-bridge-base` as entry repository and a root package with language version *ABAP for Cloud Development*, for example `ZAIB`. The objects have the same names as in [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot). Uninstall the pilot first, its configuration and audit rows are lost with the tables.
+Use the [abapgit-installation-kit](https://github.com/brandeis-consulting/abapgit-installation-kit) with [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#installation) as entry repository. It installs this repository first. Alone it has no entry point for clients and no maintenance app. The objects have the same names as in [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot). Uninstall the pilot first, its configuration and audit rows are lost with the tables.
 
 Demos with sample data are in their own repository, [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo). **If your system still has them from an older version of this repository** (packages `ZAIB_BASE_DEMO` and `ZAIB_BASE_SCENARIO`), [move them](https://github.com/abap-ai-bridge/ai-bridge-demo#move-from-the-product) before the next pull, otherwise abapGit offers to delete them.
+
+**Update from a version before this change:** package `ZAIB_BASE_ADMIN` is in ai-bridge-fiori now. [Move it](https://github.com/abap-ai-bridge/ai-bridge-fiori#move-from-the-older-repositories) before the next pull, otherwise abapGit offers to delete the maintenance app.
 
 ## Conventions
 
@@ -118,7 +105,7 @@ npm run lint   # package dependencies, ABAP Cloud, then the shared packages agai
 npm run unit   # ABAP Unit tests, transpiled to JavaScript, with SQLite
 ```
 
-GitHub Actions runs both on every push. The maintenance app has its tests in `ZCL_AIB_ADMIN_TEST`, they need the system because of RAP. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_TOOL_VIEW_TEST` does it with simulated role authorizations.
+GitHub Actions runs both on every push. DCL, client handling and real authorizations can only be tested in the system: `ZCL_AIB_TOOL_VIEW_TEST` in ai-bridge-fiori does it with simulated role authorizations.
 
 ## License
 
