@@ -23,10 +23,11 @@ INTERFACE zif_aib_catalog PUBLIC.
       short TYPE c LENGTH 1 VALUE 'S', " without the arguments
       none  TYPE c LENGTH 1 VALUE 'N', " only refused, failed and writing calls, and these short
     END OF log_level,
-    "! Must a person agree before a writing tool runs? Only a client that can show a question can ask.
+    "! Must a person agree before a writing tool runs? Only a client that can show a question can ask in the chat.
     BEGIN OF confirmation,
       if_possible TYPE c LENGTH 1 VALUE ' ', " a client that cannot ask runs the tool without a question
       mandatory   TYPE c LENGTH 1 VALUE 'M', " a client that cannot ask cannot use the tool
+      in_sap      TYPE c LENGTH 1 VALUE 'A', " always, on a page of this system that the person opens by link
       never       TYPE c LENGTH 1 VALUE 'N',
     END OF confirmation,
     "! How a client that can show pages in the chat shows the result to the person. The model gets the same data in any case.

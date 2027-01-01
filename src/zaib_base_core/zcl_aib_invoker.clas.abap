@@ -2,7 +2,6 @@
 "! Inbound calls only reach servers, outbound calls only processes.
 "! A tool that writes needs an access point with MAY_WRITE and its own activity in ZAIB_TOOL.
 "! Before it runs a person is asked, if the client can do that and the tool does not rule it out.
-"! Not yet: agent approval.
 CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_invoker.
@@ -31,6 +30,8 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 tx         TYPE REF TO zif_aib_tx
                 confirmer  TYPE REF TO zif_aib_confirmer OPTIONAL.
   PRIVATE SECTION.
+    CONSTANTS declined_text TYPE string
+      VALUE `Nothing was changed, the person declined. Do not try again unless the person asks for it.`.
     CONSTANTS about_placeholders TYPE string
       VALUE `Values such as CUSTOMER_K7M2QX are placeholders for real data. Use them exactly as they are written, ` &
             `in tool inputs and in your answer. The person sees the real data instead. Never guess what is behind them.`.
@@ -70,6 +71,12 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 answer        TYPE zif_aib_invoker=>ty_answer
       RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome
       RAISING   zcx_aib_tool cx_uuid_error cx_abap_message_digest.
+    "! For a tool whose change is approved on a page in SAP. What the client says about the answer does not count there.
+    METHODS approve
+      IMPORTING subject       TYPE zif_aib_confirmer=>ty_subject
+                answer        TYPE zif_aib_invoker=>ty_answer
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome
+      RAISING   cx_uuid_error cx_abap_message_digest.
     "! For tools that do not describe the call themselves
     METHODS default_question
       IMPORTING entry         TYPE zif_aib_catalog=>ty_entry
@@ -225,8 +232,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         request-args_json = args_json.
         request-max_rows  = entry-max_rows.
         IF verdict-def-activity <> zif_aib_tool=>activity_read
-            AND entry-confirmation <> zif_aib_catalog=>confirmation-never
-            AND context-can_ask = abap_true.
+            AND ( entry-confirmation = zif_aib_catalog=>confirmation-in_sap
+               OR ( entry-confirmation <> zif_aib_catalog=>confirmation-never AND context-can_ask = abap_true ) ).
           result = confirm( context = context entry = entry tool = verdict-tool request = request answer = answer ).
           IF result-status = zif_aib_invoker=>status-declined.
             log_message = result-message.
@@ -308,6 +315,11 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     subject-tool      = entry-tool_name.
     subject-args_json = request-args_json.
     subject-question  = question.
+    IF entry-confirmation = zif_aib_catalog=>confirmation-in_sap.
+      result = approve( subject = subject answer = answer ).
+      tx->save_log( ). " before the tool runs, so that the answer is used up in any case
+      RETURN.
+    ENDIF.
     CASE answer-action.
       WHEN zif_aib_invoker=>action-accept.
         IF confirmer->take( question_id = answer-question_id subject = subject ) = abap_true.
@@ -320,7 +332,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         tx->save_log( ).
         result-status = zif_aib_invoker=>status-declined.
         IF answer-action = zif_aib_invoker=>action-decline.
-          result-message = `Nothing was changed, the person declined. Do not try again unless the person asks for it.`.
+          result-message = declined_text.
         ELSE.
           result-message = `Nothing was changed, the person did not answer the question.`.
         ENDIF.
@@ -330,6 +342,25 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     result-message     = question.
     result-question_id = confirmer->ask( subject ).
     tx->save_log( ).
+  ENDMETHOD.
+
+  METHOD approve.
+    DATA approval TYPE zif_aib_confirmer=>ty_approval.
+    approval = confirmer->approval(
+      subject  = subject
+      withdraw = boolc( answer-action = zif_aib_invoker=>action-decline OR answer-action = zif_aib_invoker=>action-cancel ) ).
+    CASE approval-state.
+      WHEN zif_aib_confirmer=>approval_state-agreed.
+        RETURN.
+      WHEN zif_aib_confirmer=>approval_state-declined.
+        result-status  = zif_aib_invoker=>status-declined.
+        result-message = declined_text.
+      WHEN OTHERS.
+        result-status      = zif_aib_invoker=>status-question.
+        result-message     = subject-question.
+        result-question_id = approval-question_id.
+        result-is_in_sap   = abap_true.
+    ENDCASE.
   ENDMETHOD.
 
   METHOD default_question.

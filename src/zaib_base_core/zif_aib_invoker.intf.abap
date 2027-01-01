@@ -47,6 +47,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       json    TYPE string,
       message TYPE string,
       question_id TYPE string, " only for a question, comes back with the answer
+      is_in_sap   TYPE abap_bool, " the person answers on a page of this system, then the same call is repeated
     END OF ty_outcome,
     BEGIN OF ty_answer,
       question_id TYPE string,

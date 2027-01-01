@@ -54,9 +54,10 @@ Before a writing tool runs, the person in front of the AI client is asked, for e
 | --- | --- |
 | empty | The person is asked if the client can show a question. Otherwise the tool runs without it |
 | `M` mandatory | The person is always asked. A client that cannot show a question cannot use the tool |
+| `A` in SAP | The person always agrees on a page of the SAP system, see below. Works with every client |
 | `N` never | Nobody is asked |
 
-Set `M` for everything that deletes data or cannot be undone, such as a release.
+Set `M` or `A` for everything that deletes data or cannot be undone, such as a release.
 
 - The answer is valid for ten minutes, for one call, for the same user and the same input. If the text of the question is different by then, because somebody changed the order in the meantime, the person is asked again.
 - By default the question shows the name and description of the tool and the input. A tool with its own code can ask a better one: redefine `DESCRIBE` in a subclass of `ZCL_AIB_TOOL`. It can also refuse a call that makes no sense, before anybody is asked.
@@ -64,9 +65,15 @@ Set `M` for everything that deletes data or cannot be undone, such as a release.
 
 This protects against mistakes of the model, not against a manipulated client: SAP cannot see who pressed the button. Some clients can also be set to agree automatically.
 
-The open questions are in table `ZAIB_QUESTION`, without their text. Each new question deletes the expired ones of the same user.
+**Approval in SAP (`A`):** the client gets a link to a page of the SAP system instead of a question. The person logs on there as the same SAP user, reads the question and agrees or declines. Then the AI repeats the call, and only now the tool runs. What the client says about the answer does not count.
 
-**Not tested yet:** a question in a real MCP client, and this function on a release before 2023.
+- The link works for one hour and only for the user who made the call. It contains a number, no data. The agreement counts once, for the same input and the same text of the question.
+- The person must be able to open the SAP system in the browser. That is not the case for somebody at home without VPN, for example.
+- A client that knows the SAP password of the person could open the page itself. A client behind [ai-bridge-edge](https://github.com/abap-ai-bridge/ai-bridge-edge) cannot: it has no sign-in to SAP, and the edge does not pass on this page.
+
+The open questions are in table `ZAIB_QUESTION`, without their text. Only for an approval in SAP the text is saved, because the page shows it. Each new question deletes the expired ones of the same user, each new approval those of all users.
+
+**Not tested yet:** a question or a link in a real MCP client, and this function on a release before 2023.
 
 ## Results as a table in the chat
 

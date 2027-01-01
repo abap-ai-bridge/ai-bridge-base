@@ -12,6 +12,7 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_confirmer.
     DATA question TYPE string VALUE `Release order 4711?`.
     DATA is_agreed TYPE abap_bool.
+    DATA approval_state TYPE c LENGTH 1 VALUE 'O'.
     DATA subject TYPE zif_aib_confirmer=>ty_subject.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
@@ -36,6 +37,14 @@ CLASS ltd_all IMPLEMENTATION.
     me->trace = trace && `I`.
     me->subject = subject.
     result = `Q1`.
+  ENDMETHOD.
+  METHOD zif_aib_confirmer~approval.
+    me->trace = trace && `V`.
+    result-question_id = `Q2`.
+    result-state = approval_state.
+    IF withdraw = abap_true.
+      result-state = zif_aib_confirmer=>approval_state-declined.
+    ENDIF.
   ENDMETHOD.
   METHOD zif_aib_confirmer~take.
     me->trace = trace && `T`.
@@ -205,6 +214,7 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS person_does_not_answer FOR TESTING.
     METHODS client_cannot_ask FOR TESTING.
     METHODS mandatory_question FOR TESTING.
+    METHODS approval_in_sap FOR TESTING.
     METHODS never_asks FOR TESTING.
     METHODS reading_needs_no_question FOR TESTING.
     METHODS question_without_description FOR TESTING.
@@ -588,6 +598,24 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = 'C' ).
     cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CAES` ).
     cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'Q' ).
+  ENDMETHOD.
+  METHOD approval_in_sap.
+    double->entry-confirmation = zif_aib_catalog=>confirmation-in_sap.
+    double->is_agreed = abap_true.
+    " Neither a client without questions nor one that claims an agreement gets past the page
+    DATA(outcome) = change( can_ask = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-question_id exp = `Q2` ).
+    cl_abap_unit_assert=>assert_true( outcome-is_in_sap ).
+    cl_abap_unit_assert=>assert_equals( act = change( action = `accept` )-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_equals( act = change( action = `decline` )-status exp = 'C' ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    double->approval_state = 'D'.
+    cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'C' ).
+    double->approval_state = 'A'.
+    CLEAR double->trace.
+    cl_abap_unit_assert=>assert_equals( act = change( can_ask = abap_false )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASQDVSXWNES` ).
   ENDMETHOD.
   METHOD never_asks.
     double->entry-confirmation = zif_aib_catalog=>confirmation-never.
