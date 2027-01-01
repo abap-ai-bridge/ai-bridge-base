@@ -23,6 +23,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori) | maintenance apps and HTTP entry point, from S/4HANA 2023 on | runs, apps not complete |
 | [ai-bridge-agent](https://github.com/abap-ai-bridge/ai-bridge-agent) | ABAP calls a language model | runs with Claude, OpenAI not tested |
 | [ai-bridge-onprem](https://github.com/abap-ai-bridge/ai-bridge-onprem) | destination and API key for the agent, on-premise only | runs on ABAP Platform 2023 |
+| [ai-bridge-legacy](https://github.com/abap-ai-bridge/ai-bridge-legacy) | HTTP entry point and maintenance in SAP GUI, from 7.50 on | never run on an old release |
 | [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) | tools for test users and roles, not for production | runs |
 | [ai-bridge-demo](https://github.com/abap-ai-bridge/ai-bridge-demo) | demos with sample data for presentations and training, not for production | runs |
 | [ai-bridge-pilot](https://github.com/abap-ai-bridge/ai-bridge-pilot) | first prototype | replaced by base and mcp, do not install |
@@ -30,7 +31,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | You have | Install |
 | --- | --- |
 | S/4HANA from 2023 on | ai-bridge-fiori. It brings base, mcp and agent with it. Add ai-bridge-onprem if ABAP itself shall ask a model |
-| an older system from 7.50 on | not possible yet, HTTP entry point and maintenance are missing |
+| an older system from 7.50 on | [ai-bridge-legacy](https://github.com/abap-ai-bridge/ai-bridge-legacy#installation), follow its own installation steps. Never run on such a system yet. Add ai-bridge-onprem if ABAP itself shall ask a model |
 | ABAP Cloud (BTP, Public Cloud) | ai-bridge-fiori, not tested. The agent cannot call a model there yet |
 
 Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
