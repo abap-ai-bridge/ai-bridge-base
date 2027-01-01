@@ -37,13 +37,36 @@ A process cannot be reached from outside and a server cannot be used as a proces
 4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03. A tool that writes also needs an access point with `MAY_WRITE = 'X'` and its own activity in `ZAIB_TOOL`: 01 for creating, 23 for changing, 16 for business steps such as a release, 06 for deleting. Activity 02 is not one of them, it is the right to maintain the toolset. MCP clients get every activity except 03 and 01 as destructive and can ask the person first.
 5. The user may call an access point `CALLS_PER_MIN` times a minute, 30 if the field is 0.
 6. The input must match the input schema of the tool.
-7. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
+7. A writing tool runs only after a person has agreed, if the client can ask. See [Confirmation before a change](#confirmation-before-a-change).
+8. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
 
-`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it, `C` a person must confirm the tool, but the client cannot ask. `OUTCOME` is `S` success, `B` refused by the input or the business logic, `N` not available, `L` limit, `X` internal error, `Q` a person was asked and `C` the person did not agree. The caller only learns about the limit and the missing confirmation, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user. `INSTRUCTIONS` of the access point is a text for the model about all its tools. Only users who may use at least one of them get it.
 
 A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory filter, `O` for an optional one and empty for output only. `FILTER_KIND` is empty for one value, `R` for a range with the inputs `<name>From` and `<name>To`, `L` for a list of up to 50 values.
+
+## Confirmation before a change
+
+Before a writing tool runs, the person in front of the AI client is asked, for example "Release order 4711 over 12,000 EUR?". Nothing has changed until they agree. `CONFIRMATION` in `ZAIB_TOOL` decides:
+
+| Value | Meaning |
+| --- | --- |
+| empty | The person is asked if the client can show a question. Otherwise the tool runs without it |
+| `M` mandatory | The person is always asked. A client that cannot show a question cannot use the tool |
+| `N` never | Nobody is asked |
+
+Set `M` for everything that deletes data or cannot be undone, such as a release.
+
+- The answer is valid for ten minutes, for one call, for the same user and the same input. If the text of the question is different by then, because somebody changed the order in the meantime, the person is asked again.
+- By default the question shows the name and description of the tool and the input. A tool with its own code can ask a better one: redefine `DESCRIBE` in a subclass of `ZCL_AIB_TOOL`. It can also refuse a call that makes no sense, before anybody is asked.
+- `ZAIB_AUDIT` gets one row for the question and one for the call with the answer. Both count for the limit of calls per minute.
+
+This protects against mistakes of the model, not against a manipulated client: SAP cannot see who pressed the button. Some clients can also be set to agree automatically.
+
+The open questions are in table `ZAIB_QUESTION`, without their text. Each new question deletes the expired ones of the same user.
+
+**Not tested yet:** a question in a real MCP client, and this function on a release before 2023.
 
 ## How much is logged
 
@@ -100,7 +123,7 @@ In `ZAIB_TOOL` all tools of a toolset have the same `CLASS_NAME` and a different
 
 Limits such as the number of entries, default values and output fields that are left out when empty are settings in `DEFINE`. An example with all of them is [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin).
 
-A writing tool can also redefine `AFTER_SAVE`, for example to return a number that is assigned only while saving. Tools on RAP business objects have their own superclass in [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#writing-tools-on-rap-business-objects), because RAP is not available on all releases.
+A writing tool can also redefine `DESCRIBE`, the [question to the person](#confirmation-before-a-change), and `AFTER_SAVE`, for example to return a number that is assigned only while saving. Tools on RAP business objects have their own superclass in [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#writing-tools-on-rap-business-objects), because RAP is not available on all releases.
 
 Classes that implement `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG` themselves keep working.
 

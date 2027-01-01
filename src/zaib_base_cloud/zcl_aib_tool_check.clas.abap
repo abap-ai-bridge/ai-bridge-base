@@ -44,6 +44,11 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
     IF tool-max_rows < 0.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Maximum rows must not be negative.`.
     ENDIF.
+    IF tool-confirmation <> zif_aib_catalog=>confirmation-if_possible
+        AND tool-confirmation <> zif_aib_catalog=>confirmation-mandatory
+        AND tool-confirmation <> zif_aib_catalog=>confirmation-never.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The confirmation must be mandatory (M), never (N) or empty.`.
+    ENDIF.
     IF is_callable( tool-status ) = abap_false.
       RETURN.
     ENDIF.

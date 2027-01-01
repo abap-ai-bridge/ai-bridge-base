@@ -4,6 +4,7 @@ CLASS ltcl_assign_role DEFINITION INHERITING FROM zcl_aib_tool FINAL.
     METHODS define REDEFINITION.
     METHODS run REDEFINITION.
     METHODS after_save REDEFINITION.
+    METHODS describe REDEFINITION.
   PRIVATE SECTION.
     TYPES:
       BEGIN OF ty_line,
@@ -56,6 +57,12 @@ CLASS ltcl_assign_role IMPLEMENTATION.
     output-valid_to = input-valid_to.
     output-roles = input-roles.
     output-lines = input-lines.
+  ENDMETHOD.
+  METHOD describe.
+    IF input-user_name = 'NOBODY'.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `User does not exist.`.
+    ENDIF.
+    result = |Assign { lines( input-roles ) } roles to { input-user_name }?|.
   ENDMETHOD.
   METHOD after_save.
     output-user_name = |{ input-user_name } saved|.
@@ -183,6 +190,7 @@ CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS only_mandatory_values FOR TESTING.
     METHODS bad_values FOR TESTING.
     METHODS error_of_the_tool FOR TESTING.
+    METHODS question FOR TESTING RAISING cx_static_check.
     METHODS second_call_starts_empty FOR TESTING.
     METHODS after_save FOR TESTING.
     METHODS unknown_source FOR TESTING.
@@ -249,6 +257,19 @@ CLASS ltcl_test IMPLEMENTATION.
                                         exp = `days: the value is not possible.` ).
     cl_abap_unit_assert=>assert_equals( act = assign_role( `{"userName":" ","roles":[]}` )
                                         exp = `userName: no spaces at the end.` ).
+  ENDMETHOD.
+  METHOD question.
+    DATA(tool) = toolset( 'ASSIGN_ROLE' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = tool->describe_call( VALUE #( args_json = `{"userName":"MILLER","roles":["A","B"]}` ) )
+      exp = `Assign 2 roles to MILLER?` ).
+    cl_abap_unit_assert=>assert_initial( toolset( 'PING' )->describe_call( VALUE #( args_json = `{}` ) ) ).
+    TRY.
+        tool->describe_call( VALUE #( args_json = `{"userName":"NOBODY","roles":["A"]}` ) ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `User does not exist.` ).
+    ENDTRY.
   ENDMETHOD.
   METHOD error_of_the_tool.
     cl_abap_unit_assert=>assert_equals( act = assign_role( `{"userName":"NOBODY","roles":[]}` )

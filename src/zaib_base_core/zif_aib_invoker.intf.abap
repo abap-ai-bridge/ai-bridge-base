@@ -7,7 +7,15 @@ INTERFACE zif_aib_invoker PUBLIC.
       unavail TYPE c LENGTH 1 VALUE 'N', " does not exist or not allowed
       limit   TYPE c LENGTH 1 VALUE 'L', " too many calls, the model may see the text
       failure TYPE c LENGTH 1 VALUE 'X', " internal error, only a reference is returned
+      question TYPE c LENGTH 1 VALUE 'Q', " nothing happened yet, a person must answer MESSAGE first
+      declined TYPE c LENGTH 1 VALUE 'C', " the person did not agree, the model may see the text
     END OF status,
+    "! As in MCP
+    BEGIN OF action,
+      accept  TYPE string VALUE `accept`,
+      decline TYPE string VALUE `decline`,
+      cancel  TYPE string VALUE `cancel`, " closed without an answer
+    END OF action,
     BEGIN OF direction,
       inbound  TYPE c LENGTH 1 VALUE 'I', " an MCP client calls a server
       outbound TYPE c LENGTH 1 VALUE 'O', " an ABAP process uses the tools itself
@@ -19,6 +27,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       caller    TYPE c LENGTH 120,       " as stated by the client, never use for authorization
       trace_id  TYPE c LENGTH 64,
       vault     TYPE REF TO zif_aib_vault, " only with it tools of a toolset with data protection can be used
+      can_ask   TYPE abap_bool,          " the client can show a question to a person
     END OF ty_context,
     BEGIN OF ty_tool,
       name          TYPE string,
@@ -35,7 +44,12 @@ INTERFACE zif_aib_invoker PUBLIC.
       status  TYPE c LENGTH 1,
       json    TYPE string,
       message TYPE string,
-    END OF ty_outcome.
+      question_id TYPE string, " only for a question, comes back with the answer
+    END OF ty_outcome,
+    BEGIN OF ty_answer,
+      question_id TYPE string,
+      action      TYPE string, " ACTION, initial: nobody was asked yet
+    END OF ty_answer.
   METHODS list
     IMPORTING context       TYPE ty_context
     RETURNING VALUE(result) TYPE tt_tool.
@@ -44,9 +58,11 @@ INTERFACE zif_aib_invoker PUBLIC.
     IMPORTING context       TYPE ty_context
     RETURNING VALUE(result) TYPE string.
   "! Raises no exception, every outcome is a status
+  "! @parameter answer | only when the same call is repeated after a question
   METHODS call
     IMPORTING context       TYPE ty_context
               tool          TYPE string
               args_json     TYPE string
+              answer        TYPE ty_answer OPTIONAL
     RETURNING VALUE(result) TYPE ty_outcome.
 ENDINTERFACE.

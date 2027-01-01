@@ -22,7 +22,13 @@ INTERFACE zif_aib_catalog PUBLIC.
       full  TYPE c LENGTH 1 VALUE 'F',
       short TYPE c LENGTH 1 VALUE 'S', " without the arguments
       none  TYPE c LENGTH 1 VALUE 'N', " only refused, failed and writing calls, and these short
-    END OF log_level.
+    END OF log_level,
+    "! Must a person agree before a writing tool runs? Only a client that can show a question can ask.
+    BEGIN OF confirmation,
+      if_possible TYPE c LENGTH 1 VALUE ' ', " a client that cannot ask runs the tool without a question
+      mandatory   TYPE c LENGTH 1 VALUE 'M', " a client that cannot ask cannot use the tool
+      never       TYPE c LENGTH 1 VALUE 'N',
+    END OF confirmation.
   TYPES:
     BEGIN OF ty_entry,
       tool_name      TYPE zaib_tool-tool_name,
@@ -43,6 +49,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       log_sap        TYPE zaib_access-log_sap, " never initial
       log_edge       TYPE zaib_access-log_edge, " initial: not set, the edge decides
       is_protected   TYPE abap_bool,          " the model must only see placeholders, set at the toolset
+      confirmation   TYPE zaib_tool-confirmation,
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
     tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.

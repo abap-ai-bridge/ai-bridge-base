@@ -2,7 +2,7 @@
 "! A subclass only redefines CREATE_TOOL. In ZAIB_TOOL it is CLASS_NAME of all its tools, SOURCE says which one is meant.
 CLASS zcl_aib_toolset DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PUBLIC SECTION.
-    INTERFACES zif_aib_tool FINAL METHODS get_definition execute.
+    INTERFACES zif_aib_tool FINAL METHODS get_definition execute describe_call.
     INTERFACES zif_aib_tool_config FINAL METHODS configure.
     INTERFACES zif_aib_after_save FINAL METHODS execute.
   PROTECTED SECTION.
@@ -33,6 +33,11 @@ CLASS zcl_aib_toolset IMPLEMENTATION.
     check_tool( ).
     me->result = me->tool->execute( request ).
     result = me->result.
+  ENDMETHOD.
+
+  METHOD zif_aib_tool~describe_call.
+    check_tool( ).
+    result = me->tool->describe_call( request ).
   ENDMETHOD.
 
   METHOD zif_aib_after_save~execute.

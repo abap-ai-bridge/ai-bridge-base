@@ -9,6 +9,10 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_tool.
     INTERFACES zif_aib_after_save.
     INTERFACES zif_aib_protected_tool.
+    INTERFACES zif_aib_confirmer.
+    DATA question TYPE string VALUE `Release order 4711?`.
+    DATA is_agreed TYPE abap_bool.
+    DATA subject TYPE zif_aib_confirmer=>ty_subject.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
     DATA denied_activity TYPE c LENGTH 2.
@@ -21,6 +25,22 @@ CLASS ltd_all DEFINITION FOR TESTING.
     DATA access_log_level TYPE c LENGTH 1 VALUE 'F'.
 ENDCLASS.
 CLASS ltd_all IMPLEMENTATION.
+  METHOD zif_aib_tool~describe_call.
+    me->trace = trace && `Q`.
+    IF mode = `senseless`.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Order 4711 is released already.`.
+    ENDIF.
+    result = question.
+  ENDMETHOD.
+  METHOD zif_aib_confirmer~ask.
+    me->trace = trace && `I`.
+    me->subject = subject.
+    result = `Q1`.
+  ENDMETHOD.
+  METHOD zif_aib_confirmer~take.
+    me->trace = trace && `T`.
+    result = boolc( is_agreed = abap_true AND question_id = `Q1` ).
+  ENDMETHOD.
   METHOD zif_aib_protected_tool~protect.
     me->trace = trace && `P`.
     IF mode = `undecided`.
@@ -172,6 +192,25 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS audit_has_cause FOR TESTING.
     METHODS placeholder_in_open_tool FOR TESTING RAISING zcx_aib_tool.
     DATA vault TYPE REF TO zif_aib_vault.
+    "! Calls a writing tool from a client that can ask
+    METHODS change
+      IMPORTING action        TYPE string OPTIONAL
+                args_json     TYPE string DEFAULT `{}`
+                can_ask       TYPE abap_bool DEFAULT abap_true
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
+    METHODS asks_before_change FOR TESTING.
+    METHODS runs_after_yes FOR TESTING.
+    METHODS asks_again_if_not_valid FOR TESTING.
+    METHODS person_says_no FOR TESTING.
+    METHODS person_does_not_answer FOR TESTING.
+    METHODS client_cannot_ask FOR TESTING.
+    METHODS mandatory_question FOR TESTING.
+    METHODS never_asks FOR TESTING.
+    METHODS reading_needs_no_question FOR TESTING.
+    METHODS question_without_description FOR TESTING.
+    METHODS question_too_long FOR TESTING.
+    METHODS senseless_call_is_not_asked FOR TESTING.
+    METHODS invalid_input_is_not_asked FOR TESTING.
 ENDCLASS.
 CLASS ltcl_invoker IMPLEMENTATION.
   METHOD setup.
@@ -180,7 +219,7 @@ CLASS ltcl_invoker IMPLEMENTATION.
                               access_status = 'R' toolset_status = 'R' ).
     vault = NEW zcl_aib_vault( ).
     cut = NEW zcl_aib_invoker( catalog = double authorizer = double factory = double
-                               limiter = double audit = double tx = double ).
+                               limiter = double audit = double tx = double confirmer = double ).
   ENDMETHOD.
   METHOD call.
     result = cut->call( context = VALUE #( direction = direction access_id = 'S' ) tool = tool args_json = `{}` ).
@@ -487,5 +526,96 @@ CLASS ltcl_invoker IMPLEMENTATION.
     DATA(placeholder) = vault->hide( type = 'CUSTOMER' value = `10001` ).
     cl_abap_unit_assert=>assert_equals( act = call_with_vault( |\{"id":"{ placeholder }"\}| )-status exp = 'B' ).
     cl_abap_unit_assert=>assert_equals( act = call_with_vault( `{"id":"4711"}` )-status exp = 'S' ).
+  ENDMETHOD.
+  METHOD change.
+    double->activity = zif_aib_tool=>activity_execute.
+    double->entry-may_write = abap_true.
+    result = cut->call( context   = VALUE #( direction = 'I' access_id = 'S' can_ask = can_ask )
+                        tool      = `t`
+                        args_json = args_json
+                        answer    = VALUE #( question_id = `Q1` action = action ) ).
+  ENDMETHOD.
+  METHOD asks_before_change.
+    DATA(outcome) = change( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-message exp = `Release order 4711?` ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-question_id exp = `Q1` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-outcome exp = 'Q' ).
+    " The question is committed, the tool did not run
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASQDISDES` ).
+    cl_abap_unit_assert=>assert_equals( act = double->subject-question exp = `Release order 4711?` ).
+    cl_abap_unit_assert=>assert_equals( act = double->subject-tool exp = `t` ).
+  ENDMETHOD.
+  METHOD runs_after_yes.
+    double->is_agreed = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = change( action = `accept` )-status exp = 'S' ).
+    " The answer is used up before the tool runs
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASQDTSXWNES` ).
+  ENDMETHOD.
+  METHOD asks_again_if_not_valid.
+    cl_abap_unit_assert=>assert_equals( act = change( action = `accept` )-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+  ENDMETHOD.
+  METHOD person_says_no.
+    double->is_agreed = abap_true.
+    DATA(outcome) = change( action = `decline` ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'C' ).
+    cl_abap_unit_assert=>assert_char_cp( act = outcome-message exp = `Nothing was changed*declined*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = double->audit-message exp = `*declined*` ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+  ENDMETHOD.
+  METHOD person_does_not_answer.
+    double->is_agreed = abap_true.
+    DATA(outcome) = change( action = `cancel` ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'C' ).
+    cl_abap_unit_assert=>assert_char_cp( act = outcome-message exp = `*did not answer*` ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+  ENDMETHOD.
+  METHOD client_cannot_ask.
+    cl_abap_unit_assert=>assert_equals( act = change( can_ask = abap_false )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXWNES` ).
+  ENDMETHOD.
+  METHOD mandatory_question.
+    double->entry-confirmation = zif_aib_catalog=>confirmation-mandatory.
+    " An answer without the ability to ask does not help either
+    DATA(outcome) = change( can_ask = abap_false action = `accept` ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_char_cp( act = outcome-message exp = `Nothing was changed*cannot ask*` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = 'C' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CAES` ).
+    cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'Q' ).
+  ENDMETHOD.
+  METHOD never_asks.
+    double->entry-confirmation = zif_aib_catalog=>confirmation-never.
+    cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'S' ).
+  ENDMETHOD.
+  METHOD reading_needs_no_question.
+    double->entry-confirmation = zif_aib_catalog=>confirmation-mandatory.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+  ENDMETHOD.
+  METHOD question_without_description.
+    CLEAR double->question.
+    double->entry-description = 'Releases an order.'.
+    cl_abap_unit_assert=>assert_equals(
+      act = change( args_json = `{"order":"4711","days":3}` )-message
+      exp = `Change data in SAP with t? Releases an order. Input: order = "4711", days = 3` ).
+    cl_abap_unit_assert=>assert_equals( act = change( )-message
+                                        exp = `Change data in SAP with t? Releases an order.` ).
+  ENDMETHOD.
+  METHOD question_too_long.
+    double->question = repeat( val = `x` occ = 3501 ).
+    cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+  ENDMETHOD.
+  METHOD senseless_call_is_not_asked.
+    double->mode = `senseless`.
+    DATA(outcome) = change( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-message exp = `Order 4711 is released already.` ).
+  ENDMETHOD.
+  METHOD invalid_input_is_not_asked.
+    double->schema = `{"type":"object","required":["order"],"properties":{"order":{"type":"string"}}}`.
+    cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `Q` ) exp = -1 ).
   ENDMETHOD.
 ENDCLASS.
