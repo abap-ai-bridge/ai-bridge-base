@@ -91,6 +91,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     DATA log_message TYPE string.
     DATA tool_error TYPE REF TO zcx_aib_tool.
     DATA unexpected_error TYPE REF TO cx_root.
+    DATA after_save TYPE REF TO lcl_after_save.
+    DATA saved TYPE abap_bool.
 
     TRY.
         audit_entry-call_id = cl_system_uuid=>create_uuid_x16_static( ).
@@ -148,8 +150,26 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         IF strlen( tool_result-json ) > max_out_chars.
           RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Result too large, use narrower filters.`.
         ENDIF.
-        result-status = zif_aib_invoker=>status-success.
-        result-json   = tool_result-json.
+        IF verdict-def-activity <> zif_aib_tool=>activity_read.
+          " Before anybody hears of a success. The audit follows with its own commit.
+          CREATE OBJECT after_save
+            EXPORTING
+              tool   = verdict-tool
+              result = tool_result.
+          tx->save( after_save ).
+          saved = abap_true.
+          tool_result = after_save->get_result( ).
+        ENDIF.
+        IF saved = abap_true AND after_save->get_error( ) IS NOT INITIAL.
+          " Otherwise the model tries again and creates everything twice
+          result-status  = zif_aib_invoker=>status-failure.
+          result-message = |The data was saved, but the answer failed. Do not repeat the call. |
+                        && |Reference { audit_entry-call_id }.|.
+          log_message    = after_save->get_error( ).
+        ELSE.
+          result-status = zif_aib_invoker=>status-success.
+          result-json   = tool_result-json.
+        ENDIF.
       CATCH zcx_aib_tool INTO tool_error.
         result-status  = zif_aib_invoker=>status-error.
         result-message = tool_error->get_text( ).
@@ -159,7 +179,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         result-message = |Internal error, reference { audit_entry-call_id }.|.
         log_message    = unexpected_error->get_text( ).
     ENDTRY.
-    IF result-status <> zif_aib_invoker=>status-success OR verdict-def-activity = zif_aib_tool=>activity_read.
+    IF saved = abap_false.
       tx->discard( ). " reading and failed tools leave nothing behind
     ENDIF.
     audit->finish( call_id   = audit_entry-call_id

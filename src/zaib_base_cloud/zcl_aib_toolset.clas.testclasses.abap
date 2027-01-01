@@ -3,6 +3,7 @@ CLASS ltcl_assign_role DEFINITION INHERITING FROM zcl_aib_tool FINAL.
   PROTECTED SECTION.
     METHODS define REDEFINITION.
     METHODS run REDEFINITION.
+    METHODS after_save REDEFINITION.
   PRIVATE SECTION.
     TYPES:
       BEGIN OF ty_line,
@@ -55,6 +56,9 @@ CLASS ltcl_assign_role IMPLEMENTATION.
     output-valid_to = input-valid_to.
     output-roles = input-roles.
     output-lines = input-lines.
+  ENDMETHOD.
+  METHOD after_save.
+    output-user_name = |{ input-user_name } saved|.
   ENDMETHOD.
 ENDCLASS.
 
@@ -180,6 +184,7 @@ CLASS ltcl_test DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS bad_values FOR TESTING.
     METHODS error_of_the_tool FOR TESTING.
     METHODS second_call_starts_empty FOR TESTING.
+    METHODS after_save FOR TESTING.
     METHODS unknown_source FOR TESTING.
     METHODS mistakes_in_define FOR TESTING.
     METHODS limits_in_schema FOR TESTING RAISING cx_static_check.
@@ -253,6 +258,19 @@ CLASS ltcl_test IMPLEMENTATION.
     DATA(tool) = toolset( 'PING' ).
     call( tool ).
     cl_abap_unit_assert=>assert_equals( act = call( tool ) exp = `{"kind":"A"}` ).
+  ENDMETHOD.
+  METHOD after_save.
+    DATA step TYPE REF TO zif_aib_after_save.
+    DATA(tool) = toolset( 'ASSIGN_ROLE' ).
+    call( tool = tool args = `{"userName":"ANNA","roles":["A"],"days":5}` ).
+    step ?= tool.
+    cl_abap_unit_assert=>assert_equals( act = step->execute( )-json
+      exp = `{"userName":"ANNA saved","assigned":true,"days":5,"validTo":"","roles":["A"],"lines":[]}` ).
+    " Without a redefinition the answer stays the same
+    tool = toolset( 'PING' ).
+    call( tool ).
+    step ?= tool.
+    cl_abap_unit_assert=>assert_equals( act = step->execute( )-json exp = `{"kind":"A"}` ).
   ENDMETHOD.
   METHOD unknown_source.
     cl_abap_unit_assert=>assert_equals( act = call( toolset( 'OTHER' ) )
