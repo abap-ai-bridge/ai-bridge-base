@@ -8,7 +8,7 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | --- | --- |
 | `ZAIB_BASE_JSON` | reading and writing JSON and UTF-8 |
 | `ZAIB_BASE_CORE` | catalog, authorization, call chain, audit |
-| `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
+| `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, superclasses for own tools, glue for mcp2, commit and rollback |
 
 All editions of the bridge use this repository, so it holds only what runs on every release from 7.50 on and in ABAP Cloud. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax, `CLOUD` in 7.50 syntax. So far everything has run on ABAP Platform 2023 only, other releases and ABAP Cloud are checked with abaplint.
 
@@ -77,6 +77,8 @@ Limits such as the number of entries, default values and output fields that are 
 A writing tool can also redefine `AFTER_SAVE`, for example to return a number that is assigned only while saving. Tools on RAP business objects have their own superclass in [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#writing-tools-on-rap-business-objects), because RAP is not available on all releases.
 
 Classes that implement `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG` themselves keep working.
+
+Servers built with the open source library [mcp2](https://github.com/abap-ai/mcp2) can stay as they are, see [Use existing servers built with mcp2](docs/mcp2.md).
 
 ## Maintenance app
 
