@@ -28,7 +28,12 @@ INTERFACE zif_aib_catalog PUBLIC.
       if_possible TYPE c LENGTH 1 VALUE ' ', " a client that cannot ask runs the tool without a question
       mandatory   TYPE c LENGTH 1 VALUE 'M', " a client that cannot ask cannot use the tool
       never       TYPE c LENGTH 1 VALUE 'N',
-    END OF confirmation.
+    END OF confirmation,
+    "! How a client that can show pages in the chat shows the result to the person. The model gets the same data in any case.
+    BEGIN OF result_view,
+      none  TYPE c LENGTH 1 VALUE ' ', " only the answer of the model
+      table TYPE c LENGTH 1 VALUE 'T',
+    END OF result_view.
   TYPES:
     BEGIN OF ty_entry,
       tool_name      TYPE zaib_tool-tool_name,
@@ -50,6 +55,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       log_edge       TYPE zaib_access-log_edge, " initial: not set, the edge decides
       is_protected   TYPE abap_bool,          " the model must only see placeholders, set at the toolset
       confirmation   TYPE zaib_tool-confirmation,
+      result_view    TYPE zaib_tool-result_view,
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
     tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.

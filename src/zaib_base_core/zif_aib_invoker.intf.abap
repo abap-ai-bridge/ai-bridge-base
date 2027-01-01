@@ -39,6 +39,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       log_edge      TYPE c LENGTH 1, " ZIF_AIB_CATALOG=>LOG_LEVEL for an MCP server in front of SAP, may be initial
       is_protected  TYPE abap_bool,     " shows placeholders instead of real values
       toolset       TYPE c LENGTH 30,
+      result_view   TYPE c LENGTH 1, " ZIF_AIB_CATALOG=>RESULT_VIEW
     END OF ty_tool,
     tt_tool TYPE STANDARD TABLE OF ty_tool WITH DEFAULT KEY,
     BEGIN OF ty_outcome,

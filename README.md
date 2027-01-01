@@ -68,6 +68,12 @@ The open questions are in table `ZAIB_QUESTION`, without their text. Each new qu
 
 **Not tested yet:** a question in a real MCP client, and this function on a release before 2023.
 
+## Results as a table in the chat
+
+With `RESULT_VIEW` = `T` in `ZAIB_TOOL`, a client that can show pages in the chat (MCP Apps, for example Claude Desktop and claude.ai) shows the result of the tool as a table that the person can sort and search. Empty means: no table, only the answer of the model. The model gets the same data in both cases.
+
+Set it for tools whose result the person wants to see, such as a list of open orders. A table appears for every call, so leave it empty for tools that the model only uses in between.
+
 ## Skills
 
 A skill is an instruction for the model: which tools it uses for one kind of work, in which order, and what it must watch out for. The AI client loads it only when it needs it, so a skill may be longer than the description of a tool.

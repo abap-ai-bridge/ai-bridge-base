@@ -108,6 +108,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       tool-log_edge      = entry-log_edge.
       tool-is_protected  = entry-is_protected.
       tool-toolset       = entry-toolset.
+      tool-result_view   = entry-result_view.
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.

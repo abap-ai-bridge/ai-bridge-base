@@ -233,7 +233,11 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
   ENDMETHOD.
   METHOD allowed.
-    cl_abap_unit_assert=>assert_equals( act = lines( cut->list( VALUE #( access_id = 'S' ) ) ) exp = 1 ).
+    double->entry-result_view = zif_aib_catalog=>result_view-table.
+    DATA(tools) = cut->list( VALUE #( access_id = 'S' ) ).
+    cl_abap_unit_assert=>assert_equals( act = lines( tools ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-toolset exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-result_view exp = 'T' ).
     CLEAR double->trace.
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
     " Audit is committed before the execution, then discard, write the end, commit
