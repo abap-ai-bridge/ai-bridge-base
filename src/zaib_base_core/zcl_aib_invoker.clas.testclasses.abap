@@ -17,6 +17,7 @@ CLASS ltd_all DEFINITION FOR TESTING.
     DATA mode TYPE string.
     DATA trace TYPE string.
     DATA audit TYPE zaib_audit.
+    DATA access_log_level TYPE c LENGTH 1 VALUE 'F'.
 ENDCLASS.
 CLASS ltd_all IMPLEMENTATION.
   METHOD zif_aib_catalog~read_all.
@@ -32,6 +33,9 @@ CLASS ltd_all IMPLEMENTATION.
   ENDMETHOD.
   METHOD zif_aib_catalog~read_instructions.
     result = `Text for the model`.
+  ENDMETHOD.
+  METHOD zif_aib_catalog~read_log_level.
+    result = access_log_level.
   ENDMETHOD.
   METHOD zif_aib_authorizer~may_use_tool.
     result = boolc( allowed = abap_true AND activity <> denied_activity ).
@@ -134,6 +138,18 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS process_outbound FOR TESTING.
     METHODS process_tool_off FOR TESTING.
     METHODS process_does_not_write FOR TESTING.
+    METHODS log_full FOR TESTING.
+    METHODS log_short FOR TESTING.
+    METHODS log_none FOR TESTING.
+    METHODS log_none_but_failed FOR TESTING.
+    METHODS log_none_but_refused FOR TESTING.
+    METHODS log_none_but_writing FOR TESTING.
+    METHODS log_of_unknown_tool FOR TESTING.
+    METHODS are_levels
+      IMPORTING sap           TYPE c
+                edge          TYPE c
+      RETURNING VALUE(result) TYPE abap_bool.
+    METHODS checks_levels FOR TESTING.
 ENDCLASS.
 CLASS ltcl_invoker IMPLEMENTATION.
   METHOD setup.
@@ -330,5 +346,72 @@ CLASS ltcl_invoker IMPLEMENTATION.
     double->activity = '01'.
     cl_abap_unit_assert=>assert_equals( act = call( direction = 'O' )-status exp = 'N' ).
     cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = '3' ).
+  ENDMETHOD.
+  METHOD log_full.
+    double->entry-log_sap = 'F'.
+    call( ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-args_json exp = `{}` ).
+    cl_abap_unit_assert=>assert_not_initial( double->audit-ts_start ).
+  ENDMETHOD.
+  METHOD log_short.
+    double->entry-log_sap = 'S'.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXDES` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-tool_name exp = 't' ).
+    cl_abap_unit_assert=>assert_initial( double->audit-args_json ).
+  ENDMETHOD.
+  METHOD log_none.
+    double->entry-log_sap = 'N'.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    " The first commit stays: it releases the counter
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLSXD` ).
+    cl_abap_unit_assert=>assert_initial( double->audit ).
+  ENDMETHOD.
+  METHOD log_none_but_failed.
+    double->entry-log_sap = 'N'.
+    double->mode = `crash`.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'X' ).
+    " Only after the discard, which would take the entry along
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLSXDAES` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-outcome exp = 'X' ).
+    cl_abap_unit_assert=>assert_not_initial( double->audit-ts_start ).
+    cl_abap_unit_assert=>assert_initial( double->audit-args_json ).
+  ENDMETHOD.
+  METHOD log_none_but_refused.
+    double->entry-log_sap = 'N'.
+    double->allowed = abap_false.
+    assert_hidden( '5' ).
+    cl_abap_unit_assert=>assert_initial( double->audit-args_json ).
+  ENDMETHOD.
+  METHOD log_none_but_writing.
+    double->entry-log_sap = 'N'.
+    double->entry-may_write = abap_true.
+    double->activity = '01'.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXWNES` ).
+    cl_abap_unit_assert=>assert_initial( double->audit-args_json ).
+  ENDMETHOD.
+  METHOD log_of_unknown_tool.
+    call( tool = `other` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-args_json exp = `{}` ).
+    double->access_log_level = 'N'.
+    call( tool = `other` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = '1' ).
+    cl_abap_unit_assert=>assert_initial( double->audit-args_json ).
+  ENDMETHOD.
+  METHOD are_levels.
+    TRY.
+        zcl_aib_audit=>check_levels( log_sap = sap log_edge = edge ).
+        result = abap_true.
+      CATCH zcx_aib_tool.
+        result = abap_false.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD checks_levels.
+    cl_abap_unit_assert=>assert_true( are_levels( sap = ' ' edge = ' ' ) ).
+    cl_abap_unit_assert=>assert_true( are_levels( sap = 'F' edge = 'S' ) ).
+    cl_abap_unit_assert=>assert_true( are_levels( sap = 'N' edge = ' ' ) ).
+    cl_abap_unit_assert=>assert_false( are_levels( sap = 'X' edge = ' ' ) ).
+    cl_abap_unit_assert=>assert_false( are_levels( sap = ' ' edge = 'f' ) ).
   ENDMETHOD.
 ENDCLASS.

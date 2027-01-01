@@ -15,7 +15,13 @@ INTERFACE zif_aib_catalog PUBLIC.
       access  TYPE c LENGTH 1 VALUE 'A',
       toolset TYPE c LENGTH 1 VALUE 'S',
       tool    TYPE c LENGTH 1 VALUE 'T',
-    END OF lock_kind.
+    END OF lock_kind,
+    "! How much is logged. Initial at an access point: the toolset decides. Initial there too: full.
+    BEGIN OF log_level,
+      full  TYPE c LENGTH 1 VALUE 'F',
+      short TYPE c LENGTH 1 VALUE 'S', " without the arguments
+      none  TYPE c LENGTH 1 VALUE 'N', " only refused, failed and writing calls, and these short
+    END OF log_level.
   TYPES:
     BEGIN OF ty_entry,
       tool_name      TYPE zaib_tool-tool_name,
@@ -33,6 +39,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       is_off         TYPE abap_bool,          " switched off for this process
       is_locked      TYPE abap_bool,          " access point, toolset or tool
       lock_reason    TYPE zaib_lock-reason,
+      log_sap        TYPE zaib_access-log_sap, " never initial
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
     tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.
@@ -52,4 +59,8 @@ INTERFACE zif_aib_catalog PUBLIC.
   METHODS read_instructions
     IMPORTING access_id     TYPE zaib_access-access_id
     RETURNING VALUE(result) TYPE string.
+  "! For calls of a tool that does not belong to the access point
+  METHODS read_log_level DEFAULT IGNORE
+    IMPORTING access_id     TYPE zaib_access-access_id
+    RETURNING VALUE(result) TYPE zaib_access-log_sap.
 ENDINTERFACE.
