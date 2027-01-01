@@ -1,10 +1,14 @@
 "! Contract of a tool. No COMMIT and no ROLLBACK inside a tool, the call chain commits a writing tool
-"! after success. A tool that calls an SAP function with its own COMMIT has to say so in its class.
+"! after success and only then reports it. A tool that calls an SAP function with its own COMMIT has to say so in its class.
 "! Not yet: precheck, elicitation.
 INTERFACE zif_aib_tool PUBLIC.
   CONSTANTS activity_read TYPE c LENGTH 2 VALUE '03'.
   CONSTANTS activity_create TYPE c LENGTH 2 VALUE '01'.
   CONSTANTS activity_delete TYPE c LENGTH 2 VALUE '06'.
+  "! Change existing data. Not 02: that is the right to maintain the toolset itself
+  CONSTANTS activity_change TYPE c LENGTH 2 VALUE '23'.
+  "! A business step such as release, approve or cancel
+  CONSTANTS activity_execute TYPE c LENGTH 2 VALUE '16'.
   TYPES:
     BEGIN OF ty_definition,
       input_schema  TYPE string,

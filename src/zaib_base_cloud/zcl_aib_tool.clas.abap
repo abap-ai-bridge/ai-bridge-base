@@ -4,6 +4,7 @@
 CLASS zcl_aib_tool DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_tool FINAL METHODS get_definition execute.
+    INTERFACES zif_aib_after_save FINAL METHODS execute.
     TYPES:
       BEGIN OF ty_field,
         "! INPUT-FIELD or OUTPUT-FIELD. For tables and structures inside: OUTPUT-ITEMS-PRICE
@@ -40,6 +41,10 @@ CLASS zcl_aib_tool DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
     "! @raising zcx_aib_tool | text that the model may see
     METHODS run ABSTRACT
       RAISING zcx_aib_tool.
+    "! Only for writing tools, redefine it if the output needs something that exists only after the save,
+    "! for example a number that is assigned while saving. Input and output are as RUN left them.
+    "! The data is saved already: change nothing here.
+    METHODS after_save.
 ENDCLASS.
 CLASS zcl_aib_tool IMPLEMENTATION.
   METHOD zif_aib_tool~get_definition.
@@ -78,5 +83,17 @@ CLASS zcl_aib_tool IMPLEMENTATION.
     run( ).
     result-json = mapper->write( source = tool-output path = `OUTPUT` ).
     result-row_count = 1.
+  ENDMETHOD.
+
+  METHOD zif_aib_after_save~execute.
+    DATA no_args TYPE REF TO zcl_aib_json. " only needed for reading the input
+    after_save( ).
+    DATA(tool) = define( ).
+    result-json = NEW lcl_mapper( args = no_args fields = tool-fields )->write( source = tool-output path = `OUTPUT` ).
+    result-row_count = 1.
+  ENDMETHOD.
+
+  METHOD after_save.
+    RETURN.
   ENDMETHOD.
 ENDCLASS.

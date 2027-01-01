@@ -4,6 +4,7 @@ CLASS zcl_aib_toolset DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_tool FINAL METHODS get_definition execute.
     INTERFACES zif_aib_tool_config FINAL METHODS configure.
+    INTERFACES zif_aib_after_save FINAL METHODS execute.
   PROTECTED SECTION.
     "! @parameter source | SOURCE in ZAIB_TOOL, in upper case
     "! @parameter result | the tool, nothing if SOURCE is unknown
@@ -13,6 +14,7 @@ CLASS zcl_aib_toolset DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PRIVATE SECTION.
     DATA source TYPE zaib_tool-source.
     DATA tool TYPE REF TO zif_aib_tool.
+    DATA result TYPE zif_aib_tool=>ty_result.
     METHODS check_tool
       RAISING zcx_aib_tool.
 ENDCLASS.
@@ -29,7 +31,16 @@ CLASS zcl_aib_toolset IMPLEMENTATION.
 
   METHOD zif_aib_tool~execute.
     check_tool( ).
-    result = me->tool->execute( request ).
+    me->result = me->tool->execute( request ).
+    result = me->result.
+  ENDMETHOD.
+
+  METHOD zif_aib_after_save~execute.
+    " A tool without the superclass may have no such step
+    IF me->tool IS INSTANCE OF zif_aib_after_save.
+      me->result = CAST zif_aib_after_save( me->tool )->execute( ).
+    ENDIF.
+    result = me->result.
   ENDMETHOD.
 
   METHOD check_tool.

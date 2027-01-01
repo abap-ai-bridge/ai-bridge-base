@@ -7,6 +7,7 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_audit.
     INTERFACES zif_aib_tx.
     INTERFACES zif_aib_tool.
+    INTERFACES zif_aib_after_save.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
     DATA denied_activity TYPE c LENGTH 2.
@@ -55,6 +56,21 @@ CLASS ltd_all IMPLEMENTATION.
   ENDMETHOD.
   METHOD zif_aib_tx~save_log.
     me->trace = trace && `S`.
+  ENDMETHOD.
+  METHOD zif_aib_tx~save.
+    me->trace = trace && `W`.
+    IF mode = `save`.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Plant is missing`.
+    ENDIF.
+    after_save->execute( ).
+  ENDMETHOD.
+  METHOD zif_aib_after_save~execute.
+    me->trace = trace && `N`.
+    IF mode = `after`.
+      RAISE EXCEPTION TYPE cx_sy_zerodivide.
+    ENDIF.
+    result-json = `{"number":"17"}`.
+    result-row_count = 1.
   ENDMETHOD.
   METHOD zif_aib_tx~discard.
     me->trace = trace && `D`.
@@ -105,6 +121,9 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS write_allowed FOR TESTING.
     METHODS write_without_activity FOR TESTING.
     METHODS write_error_is_discarded FOR TESTING.
+    METHODS failed_save_is_no_success FOR TESTING.
+    METHODS saved_but_answer_failed FOR TESTING.
+    METHODS change_and_execute FOR TESTING.
     METHODS broken_definition FOR TESTING.
     METHODS not_assigned FOR TESTING.
     METHODS business_error FOR TESTING.
@@ -206,9 +225,13 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-destructive exp = abap_true ).
     double->activity = '01'.
     CLEAR double->trace.
-    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
-    " No discard: the last commit covers the data and the end of the audit entry
-    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXES` ).
+    DATA(outcome) = call( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'S' ).
+    " The answer of the step after the save counts
+    cl_abap_unit_assert=>assert_equals( act = outcome-json exp = `{"number":"17"}` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-row_count exp = 1 ).
+    " The data is saved first, the end of the audit entry follows with its own commit
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXWNES` ).
   ENDMETHOD.
   METHOD write_without_activity.
     double->activity = '01'.
@@ -222,6 +245,39 @@ CLASS ltcl_invoker IMPLEMENTATION.
     double->mode = `business`.
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'B' ).
     cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXDES` ).
+  ENDMETHOD.
+  METHOD failed_save_is_no_success.
+    double->activity = '01'.
+    double->entry-may_write = abap_true.
+    double->mode = `save`.
+    DATA(outcome) = call( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-message exp = `Plant is missing` ).
+    cl_abap_unit_assert=>assert_initial( outcome-json ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-outcome exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-message exp = 'Plant is missing' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXWDES` ).
+  ENDMETHOD.
+  METHOD saved_but_answer_failed.
+    double->activity = '01'.
+    double->entry-may_write = abap_true.
+    double->mode = `after`.
+    DATA(outcome) = call( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'X' ).
+    cl_abap_unit_assert=>assert_true( boolc( outcome-message CP `The data was saved*Do not repeat*` ) ).
+    cl_abap_unit_assert=>assert_true( boolc( double->audit-message CP `After the save*` ) ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASXWNES` ).
+  ENDMETHOD.
+  METHOD change_and_execute.
+    double->entry-may_write = abap_true.
+    double->activity = zif_aib_tool=>activity_change.
+    DATA(tools) = cut->list( VALUE #( access_id = 'S' ) ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-destructive exp = abap_true ).
+    double->activity = zif_aib_tool=>activity_execute.
+    tools = cut->list( VALUE #( access_id = 'S' ) ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-destructive exp = abap_true ).
+    double->denied_activity = zif_aib_tool=>activity_execute.
+    cl_abap_unit_assert=>assert_initial( cut->list( VALUE #( access_id = 'S' ) ) ).
   ENDMETHOD.
   METHOD broken_definition.
     double->mode = `def`.

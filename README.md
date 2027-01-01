@@ -33,7 +33,7 @@ Data authorization of a view tool comes only from the DCL of its view. **A view 
 | an older system from 7.50 on | not possible yet, HTTP entry point and maintenance are missing |
 | ABAP Cloud (BTP, Public Cloud) | ai-bridge-fiori, not tested. The agent cannot call a model there yet |
 
-Next: complete the maintenance app (texts per language, audit). Later: tools generated from service definitions, writing tools with confirmation, a data filter.
+Next: complete the maintenance app (texts per language, audit). Later: tools from service definitions, confirmation of writing tools, a data filter.
 
 ## Servers and processes
 
@@ -51,9 +51,10 @@ A process cannot be reached from outside and a server cannot be used as a proces
 1. The tool must be assigned to the access point through a toolset, or directly if it is a process (`ZAIB_ACCESS`, `ZAIB_ACC_TOOL`, `ZAIB_ACC_TOOLSET`, `ZAIB_TOOLSET`, `ZAIB_TOOL`).
 2. Access point, toolset and tool must have status `R` (released) or `P` (deprecated, still works). `D` is a draft, `X` is removed.
 3. None of the three may be locked. A row in `ZAIB_LOCK` locks at once, deleting it unlocks: `OBJECT_KIND` is `A`, `S` or `T`.
-4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03. A tool that writes also needs an access point with `MAY_WRITE = 'X'` and its own activity in `ZAIB_TOOL`: 01 for creating, 06 for deleting. MCP clients get every activity except 03 and 01 as destructive and can ask the person first.
+4. The user needs `ZAIB_TOOL` for toolset and tool with activity 03. A tool that writes also needs an access point with `MAY_WRITE = 'X'` and its own activity in `ZAIB_TOOL`: 01 for creating, 23 for changing, 16 for business steps such as a release, 06 for deleting. Activity 02 is not one of them, it is the right to maintain the toolset. MCP clients get every activity except 03 and 01 as destructive and can ask the person first.
 5. The user may call an access point `CALLS_PER_MIN` times a minute, 30 if the field is 0.
 6. The input must match the input schema of the tool.
+7. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
 
 `ZAIB_AUDIT` gets a row for every call, also for rejected ones. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
@@ -71,6 +72,8 @@ A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of t
 In `ZAIB_TOOL` all tools of a toolset have the same `CLASS_NAME` and a different `SOURCE`. Name the local class like `SOURCE`: `CREATE_ROLE` is `lcl_create_role`.
 
 Limits such as the number of entries, default values and output fields that are left out when empty are settings in `DEFINE`. An example with all of them is [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin).
+
+A writing tool can also redefine `AFTER_SAVE`, for example to return a number that is assigned only while saving. Tools on RAP business objects have their own superclass in [ai-bridge-fiori](https://github.com/abap-ai-bridge/ai-bridge-fiori#writing-tools-on-rap-business-objects), because RAP is not available on all releases.
 
 Classes that implement `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG` themselves keep working.
 
