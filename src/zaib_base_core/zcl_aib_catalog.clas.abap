@@ -29,7 +29,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     DATA rows TYPE tt_row.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, x~description AS text,
+           s~status AS toolset_status, s~is_protected, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
            a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
@@ -42,7 +42,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       INTO CORRESPONDING FIELDS OF TABLE @rows.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, z~enabled, x~description AS text,
+           s~status AS toolset_status, s~is_protected, z~enabled, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
            a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
@@ -65,7 +65,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     ENDIF.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, x~description AS text,
+           s~status AS toolset_status, s~is_protected, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
            a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
@@ -78,7 +78,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       INTO CORRESPONDING FIELDS OF TABLE @rows.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, z~enabled, x~description AS text,
+           s~status AS toolset_status, s~is_protected, z~enabled, x~description AS text,
            a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
            a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a

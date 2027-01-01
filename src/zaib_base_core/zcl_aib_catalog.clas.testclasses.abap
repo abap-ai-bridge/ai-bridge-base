@@ -30,6 +30,7 @@ CLASS ltcl_catalog DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS log_level_of_process FOR TESTING.
     METHODS log_level_without_tool FOR TESTING.
     METHODS log_level_of_edge FOR TESTING.
+    METHODS data_protection FOR TESTING.
 ENDCLASS.
 CLASS ltcl_catalog IMPLEMENTATION.
   METHOD class_setup.
@@ -208,5 +209,22 @@ CLASS ltcl_catalog IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = cut->read_log_level( 'OTHER' ) exp = 'F' ).
     UPDATE zaib_access SET log_sap = 'N' WHERE access_id = 'ACC'.
     cl_abap_unit_assert=>assert_equals( act = cut->read_log_level( 'ACC' ) exp = 'N' ).
+  ENDMETHOD.
+  METHOD data_protection.
+    DO 2 TIMES.
+      DATA(process) = xsdbool( sy-index = 2 ).
+      IF process = abap_true.
+        make_process( abap_true ).
+      ENDIF.
+      DATA(expected) = abap_false.
+      DO 2 TIMES.
+        UPDATE zaib_toolset SET is_protected = @expected WHERE toolset = 'SET'.
+        cl_abap_unit_assert=>assert_equals( act = cut->read_one( access_id = 'ACC' tool = `first` )-is_protected
+                                            exp = expected ).
+        READ TABLE cut->read_all( 'ACC' ) INTO DATA(entry) INDEX 1.
+        cl_abap_unit_assert=>assert_equals( act = entry-is_protected exp = expected ).
+        expected = abap_true.
+      ENDDO.
+    ENDDO.
   ENDMETHOD.
 ENDCLASS.

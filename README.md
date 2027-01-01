@@ -39,7 +39,7 @@ A process cannot be reached from outside and a server cannot be used as a proces
 6. The input must match the input schema of the tool.
 7. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
 
-`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user. `INSTRUCTIONS` of the access point is a text for the model about all its tools. Only users who may use at least one of them get it.
 
@@ -62,6 +62,32 @@ Every access point and every toolset has two settings:
 The access point wins over the toolset. The data that a tool returns is never logged. The message of a failed call stays in the log even at `S` and `N` and can name a value from the arguments.
 
 At `N` a reading tool that ends in a short dump leaves no row, only the dump. The limit of calls per minute does not need the log and works at every level. These settings do not change what `ai-bridge-agent` stores about its own runs.
+
+## Data protection
+
+A toolset can keep real values away from the language model. Switch it on with `IS_PROTECTED` in `ZAIB_TOOLSET`, it is off by default and nothing changes without it. It has been tested on ABAP Platform 2023, but not with a real model yet.
+
+The model then works with placeholders such as `CUSTOMER_K7M2QX`. It can pass them to other tools with data protection, where they become the real value again. The person gets an answer with the real values, and `ZAIB_AUDIT` has them too.
+
+`PROTECTION` in `ZAIB_TOOL_FIELD` decides for every field what the model sees:
+
+| Value | The model sees | For example |
+| --- | --- | --- |
+| `C` clear text | the real value | status, currency, material group |
+| `P` placeholder | `<PROTECTION_TYPE>_` and six random characters. The same value of the same type always gets the same placeholder within a run | customer number |
+| `N` name | nothing. The person sees the name next to the value of the placeholder with the same `PROTECTION_TYPE` | customer name |
+| `R` roughly | year and month of a date, the first two characters of a text, a number rounded down to its first two digits and at least to tens: 128500 becomes 120000, 99.50 becomes 90 | order date, amount, postal code |
+| `X` hidden | nothing | phone number |
+| empty | not decided, the tool is not offered | |
+
+- `PROTECTION_TYPE` consists of A to Z and 0 to 9. Use the same type for the same thing in all tools, otherwise the result of one tool cannot be the input of the next one.
+- A filter on a field with `P` takes placeholders, but no range. Filters on fields with `N`, `R` and `X` disappear, because a hidden value could be found out with them. A mandatory filter must be `C` or `P`.
+- Rows are sorted by what the model sees and not by the real values, otherwise the order would say something about them.
+- Only view tools support it, and own tools that implement `ZIF_AIB_PROTECTED_TOOL`. All other tools and all writing tools of the toolset are not offered.
+- Only `ai-bridge-agent` keeps placeholders so far. **MCP clients do not see the tools of a toolset with data protection.**
+- Data protection can only be switched on if every released tool of the toolset is complete.
+
+What it does not do: placeholders are pseudonyms, not anonymous data, because amounts and dates can still give somebody away. At `R` a round number stays as it is, but the model knows that it is rounded. Numbers below 10 become 0, so use `C` or `X` for prices and quantities of that size. A tool without data protection in the same process shows the same data in clear text. The model can still try out real values that it knows as filters.
 
 ## Tools with their own code
 

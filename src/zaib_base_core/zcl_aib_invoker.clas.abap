@@ -17,6 +17,7 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
         limit      TYPE c LENGTH 1 VALUE 'L', " too many calls
         role       TYPE c LENGTH 1 VALUE '5', " no authorization
         definition TYPE c LENGTH 1 VALUE 'D', " configuration or view is broken
+        protection TYPE c LENGTH 1 VALUE 'P', " cannot hide the real values, but the toolset demands it
       END OF reason_code.
     METHODS constructor
       IMPORTING catalog    TYPE REF TO zif_aib_catalog
@@ -26,6 +27,9 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 audit      TYPE REF TO zif_aib_audit
                 tx         TYPE REF TO zif_aib_tx.
   PRIVATE SECTION.
+    CONSTANTS about_placeholders TYPE string
+      VALUE `Values such as CUSTOMER_K7M2QX are placeholders for real data. Use them exactly as they are written, ` &
+            `in tool inputs and in your answer. The person sees the real data instead. Never guess what is behind them.`.
     TYPES:
       BEGIN OF ty_check,
         reason  TYPE zaib_audit-reason,
@@ -46,6 +50,11 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING context       TYPE zif_aib_invoker=>ty_context
                 entry         TYPE zif_aib_catalog=>ty_entry
       RETURNING VALUE(result) TYPE ty_check.
+    "! @parameter result | why the tool cannot hide real values, initial if it does now
+    METHODS protect
+      IMPORTING tool          TYPE REF TO zif_aib_tool
+                vault         TYPE REF TO zif_aib_vault
+      RETURNING VALUE(result) TYPE string.
 ENDCLASS.
 CLASS zcl_aib_invoker IMPLEMENTATION.
   METHOD constructor.
@@ -72,14 +81,22 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       tool-destructive   = boolc( verdict-def-activity <> zif_aib_tool=>activity_read
                               AND verdict-def-activity <> zif_aib_tool=>activity_create ).
       tool-log_edge      = entry-log_edge.
+      tool-is_protected  = entry-is_protected.
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD zif_aib_invoker~get_instructions.
     " The text must not reveal an access point that the user cannot use
-    IF zif_aib_invoker~list( context ) IS NOT INITIAL.
-      result = catalog->read_instructions( context-access_id ).
+    DATA tools TYPE zif_aib_invoker=>tt_tool.
+    tools = zif_aib_invoker~list( context ).
+    IF tools IS INITIAL.
+      RETURN.
+    ENDIF.
+    result = catalog->read_instructions( context-access_id ).
+    READ TABLE tools WITH KEY is_protected = abap_true TRANSPORTING NO FIELDS.
+    IF sy-subrc = 0.
+      result = condense( |{ result } { about_placeholders }| ).
     ENDIF.
   ENDMETHOD.
 
@@ -136,6 +153,10 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     audit_entry-tool_name = tool.
     IF log_level <> zif_aib_catalog=>log_level-short AND log_level <> zif_aib_catalog=>log_level-none.
       audit_entry-args_json = args_json.
+      IF context-vault IS BOUND.
+        " The placeholders are worthless after the conversation, and the audit must tell whose data was read
+        audit_entry-args_json = context-vault->reveal_json( args_json ).
+      ENDIF.
     ENDIF.
     audit_entry-reason    = verdict-reason.
     IF is_logged = abap_true.
@@ -156,6 +177,12 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     tx->save_log( ).
 
     TRY.
+        IF entry-is_protected = abap_false AND context-vault IS BOUND.
+          IF context-vault->has_placeholder( args_json ) = abap_true.
+            " It would search for the placeholder itself and find nothing
+            RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `This tool does not know placeholders.`.
+          ENDIF.
+        ENDIF.
         schema = NEW zcl_aib_schema( ).
         schema->check( schema_json = verdict-def-input_schema
                        args_json   = args_json ).
@@ -189,6 +216,9 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         result-status  = zif_aib_invoker=>status-error.
         result-message = tool_error->get_text( ).
         log_message    = result-message.
+        IF entry-is_protected = abap_true AND tool_error->previous IS BOUND.
+          log_message = |{ result-message } { tool_error->previous->get_text( ) }|.
+        ENDIF.
       CATCH cx_root INTO unexpected_error.
         result-status  = zif_aib_invoker=>status-failure.
         result-message = |Internal error, reference { audit_entry-call_id }.|.
@@ -248,6 +278,13 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     ENDIF.
     TRY.
         result-tool = factory->create( entry ).
+        IF entry-is_protected = abap_true.
+          result-message = protect( tool = result-tool vault = context-vault ).
+          IF result-message IS NOT INITIAL.
+            result-reason = reason_code-protection.
+            RETURN.
+          ENDIF.
+        ENDIF.
         result-def = result-tool->get_definition( ).
       CATCH cx_root INTO unexpected_error. " one broken tool must not break the list
         result-reason = reason_code-definition.
@@ -255,6 +292,11 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         RETURN.
     ENDTRY.
     IF result-def-activity = zif_aib_tool=>activity_read.
+      RETURN.
+    ENDIF.
+    " Nobody can confirm a change if only a placeholder tells who it is about
+    IF entry-is_protected = abap_true.
+      result-reason = reason_code-protection.
       RETURN.
     ENDIF.
     " A process has nobody who confirms a change, so it only reads for now
@@ -265,5 +307,22 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
                                      activity = result-def-activity ) = abap_false.
       result-reason = reason_code-role.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD protect.
+    DATA protected_tool TYPE REF TO zif_aib_protected_tool.
+    DATA error TYPE REF TO zcx_aib_tool.
+    IF vault IS NOT BOUND.
+      result = `The toolset demands data protection, this caller does not support it.`.
+      RETURN.
+    ENDIF.
+    TRY.
+        protected_tool ?= tool.
+        protected_tool->protect( vault ).
+      CATCH cx_sy_move_cast_error.
+        result = `The toolset demands data protection, this tool does not support it.`.
+      CATCH zcx_aib_tool INTO error.
+        result = error->get_text( ).
+    ENDTRY.
   ENDMETHOD.
 ENDCLASS.

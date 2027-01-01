@@ -8,6 +8,7 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_tx.
     INTERFACES zif_aib_tool.
     INTERFACES zif_aib_after_save.
+    INTERFACES zif_aib_protected_tool.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
     DATA denied_activity TYPE c LENGTH 2.
@@ -20,6 +21,12 @@ CLASS ltd_all DEFINITION FOR TESTING.
     DATA access_log_level TYPE c LENGTH 1 VALUE 'F'.
 ENDCLASS.
 CLASS ltd_all IMPLEMENTATION.
+  METHOD zif_aib_protected_tool~protect.
+    me->trace = trace && `P`.
+    IF mode = `undecided`.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Field NAME: undecided`.
+    ENDIF.
+  ENDMETHOD.
   METHOD zif_aib_catalog~read_all.
     APPEND entry TO result.
   ENDMETHOD.
@@ -91,6 +98,10 @@ CLASS ltd_all IMPLEMENTATION.
     CASE mode.
       WHEN `business`.
         RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Filter missing`.
+      WHEN `foreign`.
+        RAISE EXCEPTION TYPE zcx_aib_tool
+          EXPORTING message  = `Not readable.`
+                    previous = NEW zcx_aib_tool( message = `Miller is locked.` ).
       WHEN `crash`.
         RAISE EXCEPTION TYPE cx_sy_zerodivide.
       WHEN `big`.
@@ -150,12 +161,24 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
                 edge          TYPE c
       RETURNING VALUE(result) TYPE abap_bool.
     METHODS checks_levels FOR TESTING.
+    METHODS call_with_vault
+      IMPORTING args_json     TYPE string DEFAULT `{}`
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
+    METHODS protected_without_vault FOR TESTING.
+    METHODS protected_with_vault FOR TESTING.
+    METHODS protected_undecided FOR TESTING.
+    METHODS protected_does_not_write FOR TESTING.
+    METHODS audit_has_real_values FOR TESTING RAISING zcx_aib_tool.
+    METHODS audit_has_cause FOR TESTING.
+    METHODS placeholder_in_open_tool FOR TESTING RAISING zcx_aib_tool.
+    DATA vault TYPE REF TO zif_aib_vault.
 ENDCLASS.
 CLASS ltcl_invoker IMPLEMENTATION.
   METHOD setup.
     double = NEW #( ).
     double->entry = VALUE #( tool_name = 't' toolset = 'S' status = 'R'
                               access_status = 'R' toolset_status = 'R' ).
+    vault = NEW zcl_aib_vault( ).
     cut = NEW zcl_aib_invoker( catalog = double authorizer = double factory = double
                                limiter = double audit = double tx = double ).
   ENDMETHOD.
@@ -413,5 +436,56 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( are_levels( sap = 'N' edge = ' ' ) ).
     cl_abap_unit_assert=>assert_false( are_levels( sap = 'X' edge = ' ' ) ).
     cl_abap_unit_assert=>assert_false( are_levels( sap = ' ' edge = 'f' ) ).
+  ENDMETHOD.
+  METHOD call_with_vault.
+    result = cut->call( context = VALUE #( direction = 'I' access_id = 'S' vault = vault ) tool = `t` args_json = args_json ).
+  ENDMETHOD.
+  METHOD protected_without_vault.
+    " For example a client over MCP
+    double->entry-is_protected = abap_true.
+    assert_hidden( 'P' ).
+    cl_abap_unit_assert=>assert_not_initial( double->audit-message ).
+  ENDMETHOD.
+  METHOD protected_with_vault.
+    double->entry-is_protected = abap_true.
+    DATA(tools) = cut->list( VALUE #( access_id = 'S' vault = vault ) ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-is_protected exp = abap_true ).
+    cl_abap_unit_assert=>assert_char_cp( act = cut->get_instructions( VALUE #( access_id = 'S' vault = vault ) )
+                                         exp = `Text for the model *placeholders*` ).
+    CLEAR double->trace.
+    cl_abap_unit_assert=>assert_equals( act = call_with_vault( )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CPLASXDES` ).
+  ENDMETHOD.
+  METHOD protected_undecided.
+    double->entry-is_protected = abap_true.
+    double->mode = `undecided`.
+    cl_abap_unit_assert=>assert_equals( act = call_with_vault( )-status exp = 'N' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = 'P' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-message exp = 'Field NAME: undecided' ).
+  ENDMETHOD.
+  METHOD protected_does_not_write.
+    double->entry-is_protected = abap_true.
+    double->entry-may_write = abap_true.
+    double->activity = '01'.
+    cl_abap_unit_assert=>assert_equals( act = call_with_vault( )-status exp = 'N' ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-reason exp = 'P' ).
+  ENDMETHOD.
+  METHOD audit_has_real_values.
+    double->entry-is_protected = abap_true.
+    DATA(placeholder) = vault->hide( type = 'CUSTOMER' value = `10001` ).
+    DATA(outcome) = call_with_vault( |\{"id":"{ placeholder }"\}| ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-args_json exp = `{"id":"10001"}` ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-json exp = |\{"id":"{ placeholder }"\}| ).
+  ENDMETHOD.
+  METHOD audit_has_cause.
+    double->entry-is_protected = abap_true.
+    double->mode = `foreign`.
+    cl_abap_unit_assert=>assert_equals( act = call_with_vault( )-message exp = `Not readable.` ).
+    cl_abap_unit_assert=>assert_equals( act = double->audit-message exp = 'Not readable. Miller is locked.' ).
+  ENDMETHOD.
+  METHOD placeholder_in_open_tool.
+    DATA(placeholder) = vault->hide( type = 'CUSTOMER' value = `10001` ).
+    cl_abap_unit_assert=>assert_equals( act = call_with_vault( |\{"id":"{ placeholder }"\}| )-status exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = call_with_vault( `{"id":"4711"}` )-status exp = 'S' ).
   ENDMETHOD.
 ENDCLASS.

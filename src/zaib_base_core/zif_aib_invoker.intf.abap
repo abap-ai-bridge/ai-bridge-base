@@ -18,6 +18,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       access_id TYPE c LENGTH 30,
       caller    TYPE c LENGTH 120,       " as stated by the client, never use for authorization
       trace_id  TYPE c LENGTH 64,
+      vault     TYPE REF TO zif_aib_vault, " only with it tools of a toolset with data protection can be used
     END OF ty_context,
     BEGIN OF ty_tool,
       name          TYPE string,
@@ -27,6 +28,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       read_only     TYPE abap_bool,
       destructive   TYPE abap_bool, " may delete or change existing data
       log_edge      TYPE c LENGTH 1, " ZIF_AIB_CATALOG=>LOG_LEVEL for an MCP server in front of SAP, may be initial
+      is_protected  TYPE abap_bool,     " shows placeholders instead of real values
     END OF ty_tool,
     tt_tool TYPE STANDARD TABLE OF ty_tool WITH DEFAULT KEY,
     BEGIN OF ty_outcome,

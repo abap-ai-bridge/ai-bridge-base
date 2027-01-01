@@ -26,8 +26,33 @@ CLASS ltcl_check DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL
     METHODS fields_of_unknown_class FOR TESTING.
     METHODS bad_id FOR TESTING.
     METHODS proposes_fields FOR TESTING RAISING zcx_aib_tool.
+    METHODS protection
+      IMPORTING first         TYPE zaib_tool_field-protection
+                first_type    TYPE zaib_tool_field-protection_type OPTIONAL
+                second        TYPE zaib_tool_field-protection
+                second_type   TYPE zaib_tool_field-protection_type OPTIONAL
+      RETURNING VALUE(result) TYPE string.
+    METHODS bad_protection FOR TESTING.
+    METHODS good_protection FOR TESTING.
+    METHODS toolset_with_gaps FOR TESTING.
+    CLASS-DATA environment TYPE REF TO if_osql_test_environment.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS save_toolset IMPORTING is_protected TYPE abap_bool.
+    METHODS message_for_toolset RETURNING VALUE(result) TYPE string.
 ENDCLASS.
 CLASS ltcl_check IMPLEMENTATION.
+  METHOD class_setup.
+    environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #(
+      ( 'ZAIB_TOOLSET' ) ( 'ZAIB_TOOL' ) ( 'ZAIB_TOOL_FIELD' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    environment->clear_doubles( ).
+  ENDMETHOD.
   METHOD tool.
     result = VALUE #( tool_name = 'test_search' toolset = 'TEST' class_name = 'ZCL_AIB_TOOL_VIEW' source = 'ZAIB_TOOL'
                       status = status max_rows = 50 description = 'Test' ).
@@ -123,5 +148,60 @@ CLASS ltcl_check IMPLEMENTATION.
     cl_abap_unit_assert=>assert_subrc( ).
     cl_abap_unit_assert=>assert_equals( act = field-json_name exp = 'className' ).
     cl_abap_unit_assert=>assert_initial( field-role ).
+  ENDMETHOD.
+  METHOD protection.
+    DATA(changed) = fields( ).
+    changed[ 1 ]-protection = first.
+    changed[ 1 ]-protection_type = first_type.
+    changed[ 2 ]-protection = second.
+    changed[ 2 ]-protection_type = second_type.
+    result = message_for( tool = tool( ) fields = changed ).
+  ENDMETHOD.
+  METHOD bad_protection.
+    " Also without data protection in the toolset, otherwise it only shows when that is switched on
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'C' second = '?' ) exp = `Field STATUS: unknown*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'C' second = 'P' ) exp = `Type of the*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'C' second = 'P' second_type = 'a b' ) exp = `Type of the*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'C' second = 'R' second_type = 'SET' )
+                                         exp = `Field STATUS: only*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'C' second = 'N' second_type = 'SET' )
+                                         exp = `Field STATUS: a name*` ).
+  ENDMETHOD.
+  METHOD good_protection.
+    cl_abap_unit_assert=>assert_initial( protection( first = 'C' second = ' ' ) ).
+    cl_abap_unit_assert=>assert_initial( protection( first = 'P' first_type = 'SET' second = 'N' second_type = 'SET' ) ).
+    save_toolset( abap_true ).
+    cl_abap_unit_assert=>assert_initial( protection( first = 'P' first_type = 'SET' second = 'N' second_type = 'SET' ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'C' second = ' ' ) exp = `Field STATUS: decide*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = protection( first = 'R' second = 'C' ) exp = `Field TOOLSET: a mandatory*` ).
+  ENDMETHOD.
+  METHOD toolset_with_gaps.
+    DATA(saved) = tool( ).
+    INSERT zaib_tool FROM @saved.
+    LOOP AT fields( ) INTO DATA(field).
+      field-tool_name = saved-tool_name.
+      field-protection = COND #( WHEN field-field_name = 'TOOLSET' THEN 'C' ).
+      INSERT zaib_tool_field FROM @field.
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_char_cp( act = message_for_toolset( ) exp = `*tool test_search: Field STATUS:*` ).
+    " A draft can still be completed
+    UPDATE zaib_tool SET status = 'D' WHERE tool_name = @saved-tool_name.
+    cl_abap_unit_assert=>assert_initial( message_for_toolset( ) ).
+    UPDATE zaib_tool SET status = 'R' WHERE tool_name = @saved-tool_name.
+    UPDATE zaib_tool_field SET protection = 'X' WHERE tool_name = @saved-tool_name AND field_name = 'STATUS'.
+    cl_abap_unit_assert=>assert_initial( message_for_toolset( ) ).
+  ENDMETHOD.
+  METHOD save_toolset.
+    DATA toolset TYPE zaib_toolset.
+    toolset-toolset = 'TEST'.
+    toolset-is_protected = is_protected.
+    INSERT zaib_toolset FROM @toolset.
+  ENDMETHOD.
+  METHOD message_for_toolset.
+    TRY.
+        NEW zcl_aib_tool_check( )->check_toolset( VALUE #( toolset = 'TEST' is_protected = abap_true ) ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        result = error->get_text( ).
+    ENDTRY.
   ENDMETHOD.
 ENDCLASS.
