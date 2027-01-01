@@ -51,6 +51,9 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
       RAISE EXCEPTION TYPE zcx_aib_tool
         EXPORTING message = `The confirmation must be mandatory (M), in SAP (A), never (N) or empty.`.
     ENDIF.
+    IF tool-run_mode <> zif_aib_catalog=>run_mode-direct AND tool-run_mode <> zif_aib_catalog=>run_mode-background.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The run mode must be background (B) or empty.`.
+    ENDIF.
     IF tool-result_view <> zif_aib_catalog=>result_view-none AND tool-result_view <> zif_aib_catalog=>result_view-table.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The view of the result must be a table (T) or empty.`.
     ENDIF.

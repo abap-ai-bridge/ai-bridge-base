@@ -34,7 +34,12 @@ INTERFACE zif_aib_catalog PUBLIC.
     BEGIN OF result_view,
       none  TYPE c LENGTH 1 VALUE ' ', " only the answer of the model
       table TYPE c LENGTH 1 VALUE 'T',
-    END OF result_view.
+    END OF result_view,
+    "! Where a call runs. Only a client that can wait for the result later lets it run in the background.
+    BEGIN OF run_mode,
+      direct     TYPE c LENGTH 1 VALUE ' ', " the client waits for the answer
+      background TYPE c LENGTH 1 VALUE 'B', " if the client can do that, otherwise as above
+    END OF run_mode.
   TYPES:
     BEGIN OF ty_entry,
       tool_name      TYPE zaib_tool-tool_name,
@@ -57,6 +62,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       is_protected   TYPE abap_bool,          " the model must only see placeholders, set at the toolset
       confirmation   TYPE zaib_tool-confirmation,
       result_view    TYPE zaib_tool-result_view,
+      run_mode       TYPE zaib_tool-run_mode,
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
     tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.

@@ -40,7 +40,7 @@ A process cannot be reached from outside and a server cannot be used as a proces
 7. A writing tool runs only after a person has agreed, if the client can ask. See [Confirmation before a change](#confirmation-before-a-change).
 8. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
 
-`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it, `C` a person must confirm the tool, but the client cannot ask. `OUTCOME` is `S` success, `B` refused by the input or the business logic, `N` not available, `L` limit, `X` internal error, `Q` a person was asked and `C` the person did not agree. The caller only learns about the limit and the missing confirmation, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it, `C` a person must confirm the tool, but the client cannot ask. `OUTCOME` is `S` success, `B` refused by the input or the business logic, `N` not available, `L` limit, `X` internal error, `Q` a person was asked, `C` the person did not agree and `T` the call goes on [in the background](#long-calls-in-the-background). The caller only learns about the limit and the missing confirmation, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user. `INSTRUCTIONS` of the access point is a text for the model about all its tools. Only users who may use at least one of them get it.
 
@@ -74,6 +74,21 @@ This protects against mistakes of the model, not against a manipulated client: S
 The open questions are in table `ZAIB_QUESTION`, without their text. Only for an approval in SAP the text is saved, because the page shows it. Each new question deletes the expired ones of the same user, each new approval those of all users.
 
 **Not tested yet:** a question or a link in a real MCP client, and this function on a release before 2023.
+
+## Long calls in the background
+
+With `RUN_MODE` = `B` in `ZAIB_TOOL` a call runs in the background, if the client can ask for the result later (tasks in MCP, for example Claude Code). All other clients wait for the answer as before. Set it for tools that often run longer than a minute, because many clients, proxies and the HTTP server of SAP give up at some point.
+
+- The client gets a number at once and then asks every few seconds whether the call is finished. That does not count for the limit of calls per minute.
+- The call runs as the same SAP user. All checks run again when it begins, and once more when the result is fetched: if the tool is locked in the meantime, there is no result.
+- A question to the person comes first, before the call goes into the background.
+- A call that has not begun yet can be cancelled. One that is running goes on, and a change is saved.
+- `ZAIB_AUDIT` gets one row with outcome `T` when the client gets the number, and one for the run itself.
+- `ZAIB_TASK` holds the input until the call begins, and the result for 24 hours after the start. Only the same user can fetch it, and the next new task deletes the old ones. If a run breaks off with a dump, the task looks unfinished until then. Look into `ST22` and `ZAIB_AUDIT`.
+
+The entry point brings the way into the background along: `ZIF_AIB_TASK_STARTER`, an optional parameter of `ZCL_AIB_INVOKER`.
+
+**Not tested yet** in an SAP system and with a real client.
 
 ## Results as a table in the chat
 

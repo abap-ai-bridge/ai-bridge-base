@@ -9,6 +9,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       failure TYPE c LENGTH 1 VALUE 'X', " internal error, only a reference is returned
       question TYPE c LENGTH 1 VALUE 'Q', " nothing happened yet, a person must answer MESSAGE first
       declined TYPE c LENGTH 1 VALUE 'C', " the person did not agree, the model may see the text
+      task     TYPE c LENGTH 1 VALUE 'T', " runs in the background, READ_TASK brings the result later
     END OF status,
     "! As in MCP
     BEGIN OF action,
@@ -28,6 +29,7 @@ INTERFACE zif_aib_invoker PUBLIC.
       trace_id  TYPE c LENGTH 64,
       vault     TYPE REF TO zif_aib_vault, " only with it tools of a toolset with data protection can be used
       can_ask   TYPE abap_bool,          " the client can show a question to a person
+      can_wait  TYPE abap_bool,          " the client can ask for the result later
     END OF ty_context,
     BEGIN OF ty_tool,
       name          TYPE string,
@@ -48,7 +50,18 @@ INTERFACE zif_aib_invoker PUBLIC.
       message TYPE string,
       question_id TYPE string, " only for a question, comes back with the answer
       is_in_sap   TYPE abap_bool, " the person answers on a page of this system, then the same call is repeated
+      task_id     TYPE string, " only for a task
     END OF ty_outcome,
+    "! A call in the background
+    BEGIN OF ty_task,
+      task_id      TYPE string, " initial: does not exist for this user
+      is_finished  TYPE abap_bool,
+      is_cancelled TYPE abap_bool,
+      outcome      TYPE ty_outcome, " if it is finished
+      created_at   TYPE timestamp,
+      changed_at   TYPE timestamp,
+      ttl_seconds  TYPE i,
+    END OF ty_task,
     BEGIN OF ty_answer,
       question_id TYPE string,
       action      TYPE string, " ACTION, initial: nobody was asked yet
@@ -68,4 +81,19 @@ INTERFACE zif_aib_invoker PUBLIC.
               args_json     TYPE string
               answer        TYPE ty_answer OPTIONAL
     RETURNING VALUE(result) TYPE ty_outcome.
+  "! A result is given only as long as the user may still use the tool. Does not count as a call.
+  METHODS read_task DEFAULT IGNORE
+    IMPORTING context       TYPE ty_context
+              task_id       TYPE string
+    RETURNING VALUE(result) TYPE ty_task.
+  "! Stops a call that has not begun yet. One that is running goes on.
+  "! @parameter result | the task exists
+  METHODS cancel_task DEFAULT IGNORE
+    IMPORTING context       TYPE ty_context
+              task_id       TYPE string
+    RETURNING VALUE(result) TYPE abap_bool.
+  "! Only for an implementation of ZIF_AIB_TASK_STARTER, in the background.
+  "! All checks run again, only the person is not asked twice.
+  METHODS run_task DEFAULT IGNORE
+    IMPORTING task_id TYPE string.
 ENDINTERFACE.
