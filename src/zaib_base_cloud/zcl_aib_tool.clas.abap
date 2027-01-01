@@ -45,7 +45,7 @@ CLASS zcl_aib_tool IMPLEMENTATION.
   METHOD zif_aib_tool~get_definition.
     DATA(tool) = define( ).
     IF tool-activity IS INITIAL OR tool-output IS NOT BOUND.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `DEFINE must set ACTIVITY and OUTPUT.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `DEFINE must set ACTIVITY and OUTPUT.`.
     ENDIF.
     DATA(schema) = NEW lcl_schema( tool-fields ).
     result-activity = tool-activity.
@@ -65,7 +65,7 @@ CLASS zcl_aib_tool IMPLEMENTATION.
     TRY.
         args = zcl_aib_json=>parse_string( request-args_json ).
       CATCH zcx_aib_json INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = `The input is not a valid JSON object.` previous = error ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The input is not a valid JSON object.` previous = error.
     ENDTRY.
     DATA(mapper) = NEW lcl_mapper( args = args fields = tool-fields ).
     IF tool-input IS BOUND.

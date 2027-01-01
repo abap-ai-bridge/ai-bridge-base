@@ -34,7 +34,7 @@ CLASS zcl_aib_toolset IMPLEMENTATION.
 
   METHOD check_tool.
     IF me->tool IS NOT BOUND.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |SOURCE "{ me->source }" has no line in CREATE_TOOL of the class.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |SOURCE "{ me->source }" has no line in CREATE_TOOL of the class.|.
     ENDIF.
   ENDMETHOD.
 ENDCLASS.

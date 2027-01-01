@@ -31,16 +31,16 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
   METHOD check.
     check_tool_name( tool-tool_name ).
     IF tool-toolset IS INITIAL.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Toolset is mandatory.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Toolset is mandatory.`.
     ENDIF.
     IF tool-max_rows < 0.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Maximum rows must not be negative.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Maximum rows must not be negative.`.
     ENDIF.
     IF is_callable( tool-status ) = abap_false.
       RETURN.
     ENDIF.
     IF tool-description IS INITIAL.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Description is mandatory, the model chooses the tool by it.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Description is mandatory, the model chooses the tool by it.`.
     ENDIF.
     check_json_names( fields ).
     check_definition( tool = tool fields = fields ).
@@ -49,14 +49,14 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
   METHOD check_tool_name.
     DATA(text) = CONV string( name ).
     IF text IS INITIAL OR text CN `abcdefghijklmnopqrstuvwxyz0123456789_`.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Tool name: only a to z, 0 to 9 and _ are allowed.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Tool name: only a to z, 0 to 9 and _ are allowed.`.
     ENDIF.
   ENDMETHOD.
 
   METHOD check_id.
     DATA(text) = CONV string( id ).
     IF text IS INITIAL OR text CN `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_`.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Access point and toolset: only A to Z, 0 to 9 and _ are allowed.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Access point and toolset: only A to Z, 0 to 9 and _ are allowed.`.
     ENDIF.
   ENDMETHOD.
 
@@ -69,12 +69,12 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
     LOOP AT fields INTO DATA(field).
       DATA(name) = CONV string( field-json_name ).
       IF name IS INITIAL OR name CN `abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_`.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { field-field_name }: the name for the client may only |
-                                                 && `contain letters, digits and _.` ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Field { field-field_name }: the name for the client may only |
+                                                 && `contain letters, digits and _.`.
       ENDIF.
       READ TABLE names WITH KEY table_line = name TRANSPORTING NO FIELDS.
       IF sy-subrc = 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Name { name } is used for two fields.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Name { name } is used for two fields.|.
       ENDIF.
       APPEND name TO names.
     ENDLOOP.
@@ -87,7 +87,7 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF fields IS NOT INITIAL.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |Only tools with { view_handler } have fields.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Only tools with { view_handler } have fields.|.
     ENDIF.
     factory = NEW zcl_aib_factory( ).
     factory->create( VALUE #( tool_name = tool-tool_name class_name = tool-class_name source = tool-source )
