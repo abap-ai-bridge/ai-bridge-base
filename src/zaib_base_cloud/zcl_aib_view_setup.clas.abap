@@ -55,23 +55,23 @@ CLASS zcl_aib_view_setup IMPLEMENTATION.
 
   METHOD check.
     IF tool-access_id IS INITIAL OR tool-toolset IS INITIAL OR tool-view IS INITIAL OR tool-description IS INITIAL.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Access point, toolset, view and description are mandatory.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Access point, toolset, view and description are mandatory.`.
     ENDIF.
     DATA(name) = CONV string( tool-tool_name ).
     IF name IS INITIAL OR name CN `abcdefghijklmnopqrstuvwxyz0123456789_`.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Tool name: only a to z, 0 to 9 and _ are allowed.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Tool name: only a to z, 0 to 9 and _ are allowed.`.
     ENDIF.
     " The access point is part of the address
     DATA(ids) = |{ tool-access_id }{ tool-toolset }|.
     IF ids CN `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_`.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Access point and toolset: only A to Z, 0 to 9 and _ are allowed.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Access point and toolset: only A to Z, 0 to 9 and _ are allowed.`.
     ENDIF.
     SELECT SINGLE FROM zaib_tool FIELDS toolset, class_name, source WHERE tool_name = @tool-tool_name INTO @DATA(existing).
     IF sy-subrc = 0 AND ( existing-toolset <> tool-toolset OR existing-class_name <> handler
                           OR existing-source <> tool-view ).
-      RAISE EXCEPTION NEW zcx_aib_tool(
-        message = |{ name } already exists in toolset { existing-toolset } with { existing-class_name } |
-               && |{ existing-source }. Choose another tool name.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool
+        EXPORTING message = |{ name } already exists in toolset { existing-toolset } with { existing-class_name } |
+               && |{ existing-source }. Choose another tool name.|.
     ENDIF.
   ENDMETHOD.
 

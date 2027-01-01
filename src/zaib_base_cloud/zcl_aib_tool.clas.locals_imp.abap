@@ -77,7 +77,7 @@ CLASS lcl_schema IMPLEMENTATION.
   METHOD build.
     DATA(type) = cl_abap_typedescr=>describe_by_data_ref( data ).
     IF type->kind <> cl_abap_typedescr=>kind_struct.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ name } must be a structure.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ name } must be a structure.|.
     ENDIF.
     is_input = xsdbool( name = `INPUT` ).
     result = |\{{ structure( type = type path = name ) }\}|.
@@ -90,7 +90,7 @@ CLASS lcl_schema IMPLEMENTATION.
     LOOP AT CAST cl_abap_structdescr( type )->get_components( ) INTO DATA(component).
       DATA(component_path) = |{ path }-{ component-name }|.
       IF component-name IS INITIAL OR component-as_include = abap_true.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ path }: a structure with an include is not possible.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ path }: a structure with an include is not possible.|.
       ENDIF.
       READ TABLE fields INTO DATA(field) WITH KEY name = component_path.
       IF sy-subrc = 0.
@@ -99,7 +99,7 @@ CLASS lcl_schema IMPLEMENTATION.
         CLEAR field.
       ENDIF.
       IF is_input = abap_true AND field-text IS INITIAL.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |DEFINE has no text for { component_path }.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |DEFINE has no text for { component_path }.|.
       ENDIF.
       check_field( type = component-type field = field ).
       DATA(is_mandatory) = xsdbool( field-optional = abap_false AND field-default IS INITIAL ).
@@ -147,7 +147,7 @@ CLASS lcl_schema IMPLEMENTATION.
                             min_length = COND #( WHEN is_input = abap_true THEN 1 ) ).
         result = `"type":"array","items":{` && line && `}`.
       WHEN OTHERS.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ path }: a reference is not possible.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ path }: a reference is not possible.|.
     ENDCASE.
   ENDMETHOD.
 
@@ -172,7 +172,7 @@ CLASS lcl_schema IMPLEMENTATION.
         result = `"type":"number"`.
         RETURN.
       WHEN OTHERS.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ path }: this type is not possible.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ path }: this type is not possible.|.
     ENDCASE.
     IF min_length > 0.
       result = |{ result },"minLength":{ min_length }|.
@@ -181,15 +181,15 @@ CLASS lcl_schema IMPLEMENTATION.
 
   METHOD check_field.
     IF type->kind <> cl_abap_typedescr=>kind_table AND ( field-min_entries <> 0 OR field-max_entries <> 0 ).
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field-name }: MIN_ENTRIES and MAX_ENTRIES are only for tables.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ field-name }: MIN_ENTRIES and MAX_ENTRIES are only for tables.|.
     ENDIF.
     IF type->kind <> cl_abap_typedescr=>kind_elem
         AND ( field-allowed IS NOT INITIAL OR field-default IS NOT INITIAL OR field-min_length <> 0 ).
-      RAISE EXCEPTION NEW zcx_aib_tool(
-        message = |{ field-name }: ALLOWED, DEFAULT and MIN_LENGTH are only for single values.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool
+          EXPORTING message = |{ field-name }: ALLOWED, DEFAULT and MIN_LENGTH are only for single values.|.
     ENDIF.
     IF is_input = abap_false AND field-default IS NOT INITIAL.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field-name }: DEFAULT is only for the input.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ field-name }: DEFAULT is only for the input.|.
     ENDIF.
   ENDMETHOD.
 
@@ -197,7 +197,7 @@ CLASS lcl_schema IMPLEMENTATION.
     LOOP AT fields INTO DATA(field).
       READ TABLE used WITH KEY table_line = field-name TRANSPORTING NO FIELDS.
       IF sy-subrc <> 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |DEFINE names { field-name }, but this field does not exist.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |DEFINE names { field-name }, but this field does not exist.|.
       ENDIF.
     ENDLOOP.
   ENDMETHOD.
@@ -289,12 +289,12 @@ CLASS lcl_mapper IMPLEMENTATION.
       WHEN cl_abap_typedescr=>typekind_char.
         " An assignment would silently drop them, and a text of spaces would be initial
         IF strlen( value ) > 0 AND substring( val = value off = strlen( value ) - 1 ) = ` `.
-          RAISE EXCEPTION NEW zcx_aib_tool( message = |{ node-name }: no spaces at the end.| ).
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ node-name }: no spaces at the end.|.
         ENDIF.
       WHEN cl_abap_typedescr=>typekind_num.
         " An assignment would silently drop everything that is not a digit
         IF value CN `0123456789`.
-          RAISE EXCEPTION NEW zcx_aib_tool( message = |{ node-name }: only digits are allowed.| ).
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ node-name }: only digits are allowed.|.
         ENDIF.
       WHEN cl_abap_typedescr=>typekind_date.
         IF value IS INITIAL.
@@ -303,14 +303,14 @@ CLASS lcl_mapper IMPLEMENTATION.
         DATA(digits) = replace( val = value sub = `-` with = `` occ = 0 ).
         IF strlen( value ) <> 10 OR strlen( digits ) <> 8 OR digits CN `0123456789`
             OR value <> |{ digits(4) }-{ digits+4(2) }-{ digits+6(2) }|.
-          RAISE EXCEPTION NEW zcx_aib_tool( message = |{ node-name }: date as YYYY-MM-DD expected.| ).
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ node-name }: date as YYYY-MM-DD expected.|.
         ENDIF.
         value = digits.
     ENDCASE.
     TRY.
         <target> = value.
       CATCH cx_sy_conversion_error INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ node-name }: the value is not possible.| previous = error ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ node-name }: the value is not possible.| previous = error.
     ENDTRY.
   ENDMETHOD.
 

@@ -47,7 +47,7 @@ CLASS ltcl_assign_role IMPLEMENTATION.
   ENDMETHOD.
   METHOD run.
     IF input-user_name = 'NOBODY'.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `User does not exist.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `User does not exist.`.
     ENDIF.
     output-user_name = input-user_name.
     output-assigned = xsdbool( input-is_test = abap_false ).

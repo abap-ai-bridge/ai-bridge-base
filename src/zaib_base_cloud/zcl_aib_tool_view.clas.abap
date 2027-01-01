@@ -145,7 +145,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
         DATA(checked_view) = cl_abap_dyn_prg=>check_whitelist_tab( val       = source
                                                                    whitelist = VALUE #( ( view ) ) ).
       CATCH cx_abap_not_in_whitelist INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |View { source } not found.| previous = error ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |View { source } not found.| previous = error.
     ENDTRY.
 
     SELECT (columns) FROM (checked_view) WHERE (condition) ORDER BY (columns)
@@ -174,12 +174,12 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     TRY.
         DATA(args) = zcl_aib_json=>parse_string( args_json ).
       CATCH zcx_aib_json INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = `The input is not a valid JSON object.` previous = error ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The input is not a valid JSON object.` previous = error.
     ENDTRY.
     LOOP AT args->children( ) INTO DATA(arg).
       READ TABLE inputs INTO DATA(input) WITH KEY name = arg-name.
       IF sy-subrc <> 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Unknown filter: { arg-name }| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Unknown filter: { arg-name }|.
       ENDIF.
       IF input-operator <> `IN`.
         APPEND |{ input-field-field_name } { input-operator } { literal( input = input node = arg ) }| TO conditions.
@@ -187,7 +187,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
       ENDIF.
       DATA(values) = args->children( arg-id ).
       IF arg-kind <> zcl_aib_json=>node_kind-array OR values IS INITIAL OR lines( values ) > max_values.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ arg-name }: list with 1 to { max_values } values expected.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ arg-name }: list with 1 to { max_values } values expected.|.
       ENDIF.
       DATA literals TYPE string_table.
       CLEAR literals.
@@ -198,7 +198,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     ENDLOOP.
     LOOP AT inputs INTO input WHERE field-role = field_role-required.
       IF args->child( name = input-name )-id = 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Mandatory filter missing: { input-name }| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Mandatory filter missing: { input-name }|.
       ENDIF.
     ENDLOOP.
     result = concat_lines_of( table = conditions sep = ` AND ` ).
@@ -206,7 +206,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
 
   METHOD literal.
     IF node-kind <> zcl_aib_json=>node_kind-str OR node-value IS INITIAL.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ input-name }: non-empty text expected.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ input-name }: non-empty text expected.|.
     ENDIF.
     " The value is only used as an escaped literal in the condition
     result = cl_abap_dyn_prg=>quote( to_db( field = input-field value = node-value ) ).
@@ -217,12 +217,12 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     IF field-kind = cl_abap_typedescr=>typekind_date.
       result = replace( val = value sub = `-` with = `` occ = 0 ).
       IF strlen( value ) <> 10 OR strlen( result ) <> 8 OR result CN `0123456789`.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field-json_name }: date expected as YYYY-MM-DD.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ field-json_name }: date expected as YYYY-MM-DD.|.
       ENDIF.
       RETURN.
     ENDIF.
     IF strlen( value ) > field-length.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field-json_name }: at most { field-length } characters.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |{ field-json_name }: at most { field-length } characters.|.
     ENDIF.
     IF field-is_alpha = abap_true AND value CO `0123456789`.
       result = repeat( val = `0` occ = field-length - strlen( value ) ) && value.
@@ -311,7 +311,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
                                          RECEIVING  p_descr_ref    = type_descr
                                          EXCEPTIONS type_not_found = 1 ).
     IF sy-subrc <> 0 OR type_descr->kind <> cl_abap_typedescr=>kind_struct.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |View { source } not found.| ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |View { source } not found.|.
     ENDIF.
     view_descr ?= type_descr.
     result = view_descr->get_components( ).
@@ -322,18 +322,18 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
     DATA new_components LIKE components.
     configured = CORRESPONDING #( config ).
     IF NOT line_exists( configured[ role = field_role-required ] ).
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `No mandatory filter configured.` ).
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `No mandatory filter configured.`.
     ENDIF.
     DATA(all_components) = view_components( ).
     LOOP AT configured ASSIGNING FIELD-SYMBOL(<field>).
       <field>-field_name = to_upper( <field>-field_name ).
       READ TABLE new_components WITH KEY name = <field>-field_name TRANSPORTING NO FIELDS.
       IF sy-subrc = 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { <field>-field_name } is configured twice.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Field { <field>-field_name } is configured twice.|.
       ENDIF.
       READ TABLE all_components INTO DATA(component) WITH KEY name = <field>-field_name.
       IF sy-subrc <> 0.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { <field>-field_name } is missing in the view.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Field { <field>-field_name } is missing in the view.|.
       ENDIF.
       <field>-kind = component-type->type_kind.
       CASE <field>-kind.
@@ -343,10 +343,10 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
           <field>-length = 10.
         WHEN cl_abap_typedescr=>typekind_packed OR cl_abap_typedescr=>typekind_int.
           IF <field>-role IS NOT INITIAL.
-            RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { <field>-field_name }: a number cannot be a filter.| ).
+            RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Field { <field>-field_name }: a number cannot be a filter.|.
           ENDIF.
         WHEN OTHERS.
-          RAISE EXCEPTION NEW zcx_aib_tool( message = |Field { <field>-field_name }: type not supported.| ).
+          RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Field { <field>-field_name }: type not supported.|.
       ENDCASE.
       APPEND component TO new_components.
     ENDLOOP.
@@ -372,7 +372,7 @@ CLASS zcl_aib_tool_view IMPLEMENTATION.
       DATA(position) = sy-tabix.
       IF line_index( new_inputs[ name = input-name ] ) <> position.
         CLEAR view_fields. " stays invalid on the next call
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Input { input-name } is configured twice.| ).
+        RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Input { input-name } is configured twice.|.
       ENDIF.
     ENDLOOP.
     inputs = new_inputs.

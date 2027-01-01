@@ -11,7 +11,7 @@ Lets AI clients use data of an ABAP system through tools, with authorization che
 | `ZAIB_BASE_CLOUD` | view handler `ZCL_AIB_TOOL_VIEW` for reading tools on CDS views, commit and rollback |
 | `ZAIB_BASE_ADMIN` | maintenance app for toolsets, tools, access points and locks (RAP, Fiori elements) |
 
-Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax as the foundation for a later legacy package.
+Target is S/4HANA 2023 (ABAP 7.58) with ABAP for Cloud Development. `JSON` and `CORE` stay in ABAP 7.40 SP08 syntax and `CLOUD` in 7.50 syntax, as the foundation for an edition for systems from 7.50 on. That edition does not exist yet, and nothing has run below 2023.
 
 Data authorization of a view tool comes only from the DCL of its view. **A view without DCL shows everything.** The maintenance app therefore only releases tools on views with `@AccessControl.authorizationCheck: #MANDATORY`: then the system refuses to read the view if the DCL is missing.
 
@@ -114,7 +114,7 @@ Needs Node.js 24, no SAP system:
 
 ```
 npm ci
-npm run lint   # package dependencies, ABAP Cloud, then the shared packages against 7.40 SP08
+npm run lint   # package dependencies, ABAP Cloud, then the shared packages against 7.40 SP08 and 7.50
 npm run unit   # ABAP Unit tests, transpiled to JavaScript, with SQLite
 ```
 
