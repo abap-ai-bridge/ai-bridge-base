@@ -183,7 +183,7 @@ CLASS zcl_aib_scenario_setup IMPLEMENTATION.
       tool_name   = 'demo_invoice_check'
       toolset     = scenario-invoice
       class_name  = 'ZCL_AIB_SCENARIO_TOOLS'
-      source      = zcl_aib_scenario_tools=>tools-invoice_check
+      source      = zcl_aib_scenario_tools=>source_of-invoice_check
       status      = zif_aib_catalog=>status-released
       max_rows    = 1
       description = 'Checks one supplier invoice against purchase order and goods receipt and explains every deviation.' ).

@@ -127,9 +127,12 @@ ENDCLASS.
 CLASS ltcl_tool IMPLEMENTATION.
   METHOD definition_is_valid_json.
     DATA(cut) = NEW zcl_aib_scenario_tools( ).
-    cut->zif_aib_tool_config~configure( tool = 'demo_invoice_check' source = zcl_aib_scenario_tools=>tools-invoice_check ).
+    cut->zif_aib_tool_config~configure( tool = 'demo_invoice_check' source = zcl_aib_scenario_tools=>source_of-invoice_check ).
     DATA(definition) = cut->zif_aib_tool~get_definition( ).
     cl_abap_unit_assert=>assert_equals( act = definition-activity exp = zif_aib_tool=>activity_read ).
+    cl_abap_unit_assert=>assert_equals( act = definition-input_schema exp =
+      `{"type":"object","additionalProperties":false,"required":["invoice"],"properties":{` &&
+      `"invoice":{"type":"string","maxLength":10,"minLength":1,"description":"Number of the supplier invoice"}}}` ).
     zcl_aib_json=>parse_string( definition-output_schema ).
     NEW zcl_aib_schema( )->check( schema_json = definition-input_schema args_json = `{"invoice":"90001"}` ).
   ENDMETHOD.
