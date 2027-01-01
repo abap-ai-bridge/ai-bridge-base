@@ -29,6 +29,7 @@ CLASS ltcl_catalog DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS log_level_of_server FOR TESTING.
     METHODS log_level_of_process FOR TESTING.
     METHODS log_level_without_tool FOR TESTING.
+    METHODS log_level_of_edge FOR TESTING.
 ENDCLASS.
 CLASS ltcl_catalog IMPLEMENTATION.
   METHOD class_setup.
@@ -190,6 +191,17 @@ CLASS ltcl_catalog IMPLEMENTATION.
     make_process( abap_true ).
     assert_log_level( of_access = ' ' of_toolset = 'S' exp = 'S' ).
     assert_log_level( of_access = 'N' of_toolset = 'S' exp = 'N' ).
+  ENDMETHOD.
+  METHOD log_level_of_edge.
+    cl_abap_unit_assert=>assert_initial( cut->read_one( access_id = 'ACC' tool = `first` )-log_edge ).
+    UPDATE zaib_toolset SET log_edge = 'N' WHERE toolset = 'SET'.
+    cl_abap_unit_assert=>assert_equals( act = cut->read_one( access_id = 'ACC' tool = `first` )-log_edge exp = 'N' ).
+    UPDATE zaib_access SET log_edge = 'F' WHERE access_id = 'ACC'. " the access point wins
+    DATA(entry) = cut->read_one( access_id = 'ACC' tool = `first` ).
+    cl_abap_unit_assert=>assert_equals( act = entry-log_edge exp = 'F' ).
+    READ TABLE cut->read_all( 'ACC' ) INTO entry INDEX 1.
+    cl_abap_unit_assert=>assert_equals( act = entry-log_edge exp = 'F' ).
+    cl_abap_unit_assert=>assert_equals( act = entry-log_sap exp = 'F' ). " its own default
   ENDMETHOD.
   METHOD log_level_without_tool.
     cl_abap_unit_assert=>assert_equals( act = cut->read_log_level( 'ACC' ) exp = 'F' ).

@@ -16,7 +16,8 @@ INTERFACE zif_aib_catalog PUBLIC.
       toolset TYPE c LENGTH 1 VALUE 'S',
       tool    TYPE c LENGTH 1 VALUE 'T',
     END OF lock_kind,
-    "! How much is logged. Initial at an access point: the toolset decides. Initial there too: full.
+    "! How much is logged. Initial at an access point: the toolset decides. Initial there too: full in SAP, and the MCP server
+    "! in front of SAP decides for its own log.
     BEGIN OF log_level,
       full  TYPE c LENGTH 1 VALUE 'F',
       short TYPE c LENGTH 1 VALUE 'S', " without the arguments
@@ -40,6 +41,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       is_locked      TYPE abap_bool,          " access point, toolset or tool
       lock_reason    TYPE zaib_lock-reason,
       log_sap        TYPE zaib_access-log_sap, " never initial
+      log_edge       TYPE zaib_access-log_edge, " initial: not set, the edge decides
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
     tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.

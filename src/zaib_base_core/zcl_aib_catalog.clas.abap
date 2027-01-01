@@ -10,6 +10,8 @@ CLASS zcl_aib_catalog DEFINITION PUBLIC FINAL CREATE PUBLIC.
         enabled         TYPE zaib_acc_tool-enabled,
         access_log_sap  TYPE zaib_access-log_sap,
         toolset_log_sap TYPE zaib_toolset-log_sap,
+        access_log_edge  TYPE zaib_access-log_edge,
+        toolset_log_edge TYPE zaib_toolset-log_edge,
       END OF ty_row,
       tt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
     "! Adds language and locks
@@ -28,7 +30,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, x~description AS text,
-           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
+           a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
@@ -40,7 +43,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, z~enabled, x~description AS text,
-           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
+           a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
         INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
         INNER JOIN zaib_tool AS t ON t~tool_name = z~tool_name
@@ -62,7 +66,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, x~description AS text,
-           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
+           a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
@@ -74,7 +79,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
            s~status AS toolset_status, z~enabled, x~description AS text,
-           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap,
+           a~log_edge AS access_log_edge, s~log_edge AS toolset_log_edge
       FROM zaib_access AS a
         INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
         INNER JOIN zaib_tool AS t ON t~tool_name = z~tool_name
@@ -137,6 +143,10 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       ENDIF.
       entry-is_off = boolc( row-access_kind = zif_aib_catalog=>kind-process AND row-enabled = abap_false ).
       entry-log_sap = log_level( access = row-access_log_sap toolset = row-toolset_log_sap ).
+      entry-log_edge = row-access_log_edge.
+      IF entry-log_edge IS INITIAL.
+        entry-log_edge = row-toolset_log_edge.
+      ENDIF.
       CLEAR: entry-is_locked, entry-lock_reason.
       LOOP AT locks INTO DATA(lock).
         IF ( lock-object_kind = zif_aib_catalog=>lock_kind-access AND lock-object_name = access_id )
