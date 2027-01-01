@@ -278,7 +278,7 @@ CLASS ltcl_tool IMPLEMENTATION.
   METHOD view_fields_only_in_draft.
     released_tool( ).
     MODIFY ENTITIES OF zr_aib_tooltp
-      ENTITY field DELETE FROM VALUE #( ( toolname = 'test_orders' fieldname = 'CURRENCY' ) )
+      ENTITY field DELETE FROM VALUE #( ( toolname = 'test_orders' fieldname = 'DESCRIPTION' ) )
       FAILED DATA(failed).
     cl_abap_unit_assert=>assert_initial( failed-field ).
     cl_abap_unit_assert=>assert_initial( commit( ) ).
