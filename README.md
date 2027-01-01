@@ -68,6 +68,21 @@ The open questions are in table `ZAIB_QUESTION`, without their text. Each new qu
 
 **Not tested yet:** a question in a real MCP client, and this function on a release before 2023.
 
+## Skills
+
+A skill is an instruction for the model: which tools it uses for one kind of work, in which order, and what it must watch out for. The AI client loads it only when it needs it, so a skill may be longer than the description of a tool.
+
+A skill is a row in `ZAIB_SKILL` with a name such as `check-late-orders`, the toolset it belongs to, a status, a description by which the model chooses it, and the text in Markdown. The header of the file `SKILL.md` is made from name and description.
+
+- Only users who can use at least one tool of the toolset at the access point get the skill. A lock, a missing role or a draft hides it like the tools.
+- A skill grants nothing. Every call it leads to goes through the same checks as any other call.
+- Everyone who may use the toolset can read the text, so leave out secrets and personal data. Reading a skill is not in `ZAIB_AUDIT`, only the calls are.
+- A skill has one file so far, without further documents or scripts.
+
+`ZCL_AIB_SKILLS` reads the skills for the protocol and checks them for the maintenance.
+
+**Not tested yet:** skills in an SAP system and in a real MCP client.
+
 ## How much is logged
 
 Every access point and every toolset has two settings:

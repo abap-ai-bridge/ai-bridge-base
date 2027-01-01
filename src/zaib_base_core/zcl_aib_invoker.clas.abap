@@ -107,6 +107,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
                               AND verdict-def-activity <> zif_aib_tool=>activity_create ).
       tool-log_edge      = entry-log_edge.
       tool-is_protected  = entry-is_protected.
+      tool-toolset       = entry-toolset.
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.
