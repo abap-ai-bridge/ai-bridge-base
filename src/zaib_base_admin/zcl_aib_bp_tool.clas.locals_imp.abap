@@ -135,7 +135,7 @@ CLASS lhc_tool IMPLEMENTATION.
           CONTINUE.
       ENDTRY.
       DATA(last_position) = 0.
-      LOOP AT fields INTO DATA(field) USING KEY id WHERE toolname = tool-toolname AND %is_draft = tool-%is_draft.
+      LOOP AT fields INTO DATA(field) WHERE toolname = tool-toolname AND %is_draft = tool-%is_draft.
         last_position = nmax( val1 = last_position val2 = field-fieldposition ).
         DELETE proposal WHERE field_name = to_upper( field-fieldname ).
       ENDLOOP.
@@ -181,7 +181,7 @@ CLASS lhc_tool IMPLEMENTATION.
                                    status      = tool-status
                                    max_rows    = tool-maxrows
                                    description = tool-description )
-                 fields = VALUE #( FOR field IN fields USING KEY id
+                 fields = VALUE #( FOR field IN fields
                                    WHERE ( toolname = tool-toolname AND %is_draft = tool-%is_draft )
                                    ( tool_name   = field-toolname
                                      field_name  = field-fieldname
@@ -265,7 +265,7 @@ CLASS lhc_field IMPLEMENTATION.
           WHERE toolname = field-toolname AND %is_draft = field-%is_draft.
         position = nmax( val1 = position val2 = <sibling>-fieldposition ).
       ENDLOOP.
-      siblings[ KEY id %tky = field-%tky ]-fieldposition = position + 10.
+      siblings[ %tky = field-%tky ]-fieldposition = position + 10.
       MODIFY ENTITIES OF zr_aib_tooltp IN LOCAL MODE
         ENTITY field UPDATE FIELDS ( fieldposition )
         WITH VALUE #( ( %tky = field-%tky fieldposition = position + 10 ) ).

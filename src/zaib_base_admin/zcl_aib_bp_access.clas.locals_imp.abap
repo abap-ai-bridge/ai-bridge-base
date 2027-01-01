@@ -167,10 +167,10 @@ CLASS lhc_access IMPLEMENTATION.
                                      description   = access-description
                                      calls_per_min = access-callspermin
                                      may_write     = access-maywrite )
-                 toolsets = VALUE #( FOR toolset IN toolsets USING KEY id
+                 toolsets = VALUE #( FOR toolset IN toolsets
                                      WHERE ( accessid = access-accessid AND %is_draft = access-%is_draft )
                                      ( toolset-toolset ) )
-                 tools    = VALUE #( FOR tool IN tools USING KEY id
+                 tools    = VALUE #( FOR tool IN tools
                                      WHERE ( accessid = access-accessid AND %is_draft = access-%is_draft )
                                      ( tool-toolname ) ) ).
         CATCH zcx_aib_tool INTO DATA(error).
@@ -234,12 +234,14 @@ CLASS lhc_access IMPLEMENTATION.
       ENTITY access BY \_tool FIELDS ( toolname ) WITH CORRESPONDING #( keys ) RESULT DATA(new_tools).
     SELECT FROM zaib_acc_toolset FIELDS *
       FOR ALL ENTRIES IN @rows WHERE access_id = @rows-access_id INTO TABLE @DATA(toolsets).
-    toolsets = VALUE #( BASE toolsets FOR child IN new_toolsets ( access_id = child-accessid toolset = child-toolset ) ).
+    toolsets = VALUE #( BASE toolsets FOR new_toolset IN new_toolsets
+                        ( access_id = new_toolset-accessid toolset = new_toolset-toolset ) ).
     SORT toolsets BY access_id toolset.
     DELETE ADJACENT DUPLICATES FROM toolsets COMPARING access_id toolset.
     SELECT FROM zaib_acc_tool FIELDS *
       FOR ALL ENTRIES IN @rows WHERE access_id = @rows-access_id INTO TABLE @DATA(tools).
-    tools = VALUE #( BASE tools FOR child IN new_tools ( access_id = child-accessid tool_name = child-toolname ) ).
+    tools = VALUE #( BASE tools FOR new_tool IN new_tools
+                     ( access_id = new_tool-accessid tool_name = new_tool-toolname ) ).
     SORT tools BY access_id tool_name.
     DELETE ADJACENT DUPLICATES FROM tools COMPARING access_id tool_name.
     TRY.

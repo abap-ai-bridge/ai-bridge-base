@@ -8,7 +8,7 @@ CLASS zcl_aib_transport DEFINITION PUBLIC FINAL CREATE PRIVATE.
     CLASS-METHODS recorded
       IMPORTING request       TYPE string
       RETURNING VALUE(result) TYPE string.
-    "! Newest open customizing request of the user that the API accepts. Creates one if there is none.
+    "! Open request of the user for the AI Bridge, see OPEN_REQUEST. Creates one if there is none.
     "! Commits, so it cannot be called while an app is saving.
     CLASS-METHODS provide_request
       RETURNING VALUE(result) TYPE string
@@ -17,12 +17,14 @@ CLASS zcl_aib_transport DEFINITION PUBLIC FINAL CREATE PRIVATE.
     "! Only for unit tests: they must not write into a real request
     CLASS-METHODS inject IMPORTING double TYPE REF TO zif_aib_transport OPTIONAL.
   PRIVATE SECTION.
+    "! Only requests whose description starts with it are used, so nothing lands in a request for something else
+    CONSTANTS description TYPE string VALUE `AI Bridge`.
     CLASS-DATA instance TYPE REF TO zif_aib_transport.
     METHODS service
       IMPORTING table         TYPE zif_aib_transport=>ty_table
       RETURNING VALUE(result) TYPE REF TO if_bcfg_cd_transport_service
       RAISING   zcx_aib_tool.
-    "! Empty if there is none
+    "! Newest open customizing request of the user for the AI Bridge, empty if there is none
     METHODS open_request
       IMPORTING manager       TYPE REF TO if_bcfg_cd_transport_manager
       RETURNING VALUE(result) TYPE if_bcfg_cd_transport_manager=>ty_transport_request
@@ -44,7 +46,7 @@ CLASS zcl_aib_transport IMPLEMENTATION.
         DATA(manager) = transport->service( 'ZAIB_TOOL' )->get_transport_request( ).
         DATA(request) = transport->open_request( manager ).
         IF request IS INITIAL.
-          request = manager->create( 'AI Bridge: maintenance app' ).
+          request = manager->create( CONV #( |{ description }: maintenance app| ) ).
           " Without it the request has no attribute SAP_CUS_TRANSPORT_CATEGORY and is refused when it is used
           COMMIT WORK.
         ENDIF.
@@ -92,7 +94,7 @@ CLASS zcl_aib_transport IMPLEMENTATION.
         DATA(request) = open_request( manager ).
         IF request IS INITIAL.
           " Not created here: a new request can only be used after a commit, and that is impossible while saving
-          RAISE EXCEPTION NEW zcx_aib_tool( message = `Not saved: you have no open customizing request. `
+          RAISE EXCEPTION NEW zcx_aib_tool( message = |Not saved: you have no open customizing request "{ description }...". |
                                                    && `Run class ZCL_AIB_NEW_REQUEST, then save again.` ).
         ENDIF.
         manager->set_transport( request ).
@@ -116,8 +118,12 @@ CLASS zcl_aib_transport IMPLEMENTATION.
     DATA(requests) = manager->get_open_requests( sy-uname ).
     SORT requests BY request DESCENDING.
     LOOP AT requests INTO DATA(open) WHERE type = if_bcfg_cd_transport_manager=>customizing.
-      result = open-request.
-      RETURN.
+      DATA(text) = xco_cp_cts=>transport->for( CONV #( open-request ) )->get_request( )->properties(
+        )->get_short_description( ).
+      IF to_upper( text ) CP |{ to_upper( description ) }*|.
+        result = open-request.
+        RETURN.
+      ENDIF.
     ENDLOOP.
   ENDMETHOD.
 
