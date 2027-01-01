@@ -65,7 +65,7 @@ At `N` a reading tool that ends in a short dump leaves no row, only the dump. Th
 
 ## Data protection
 
-A toolset can keep real values away from the language model. Switch it on with `IS_PROTECTED` in `ZAIB_TOOLSET`, it is off by default and nothing changes without it. **It has not run in an SAP system yet.**
+A toolset can keep real values away from the language model. Switch it on with `IS_PROTECTED` in `ZAIB_TOOLSET`, it is off by default and nothing changes without it. It has been tested on ABAP Platform 2023, but not with a real model yet.
 
 The model then works with placeholders such as `CUSTOMER_K7M2QX`. It can pass them to other tools with data protection, where they become the real value again. The person gets an answer with the real values, and `ZAIB_AUDIT` has them too.
 
