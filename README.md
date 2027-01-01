@@ -56,14 +56,14 @@ A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory
 
 ## Tools with their own code
 
-A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of them. Only a tool that does something else needs code, and **not one global class per tool**: one global class per business object or package holds its tools as local classes.
+A reading tool on a CDS view needs no class, `ZCL_AIB_TOOL_VIEW` serves all of them. Only a tool that does something else needs code:
 
-1. The global class implements `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG`.
-2. Each tool is a local class that implements `ZIF_AIB_TOOL`.
-3. `CONFIGURE` creates the local class that belongs to `SOURCE`, the other two methods pass the call on. If `SOURCE` is unknown they raise `ZCX_AIB_TOOL`.
-4. In `ZAIB_TOOL` all tools have the same `CLASS_NAME` and a different `SOURCE`, for example `CREATE_ROLE`.
+- **One global class per toolset.** It inherits from `ZCL_AIB_TOOLSET` and redefines `CREATE_TOOL`, which creates the local class that belongs to `SOURCE`.
+- **One local class per tool.** It inherits from `ZCL_AIB_TOOL` and redefines `DEFINE` (input, output and their texts) and `RUN` (the work). Input and output are ABAP structures. The superclass builds the JSON schemas, fills the input and writes the output as JSON.
 
-`ZCL_AIB_USER_ADMIN_TOOLS` in [ai-bridge-user-admin](https://github.com/abap-ai-bridge/ai-bridge-user-admin) is the template with four tools.
+In `ZAIB_TOOL` all tools of a toolset have the same `CLASS_NAME` and a different `SOURCE`. Name the local class like `SOURCE`: `CREATE_ROLE` is `lcl_create_role`.
+
+The superclasses have not run in an SAP system yet. Classes that implement `ZIF_AIB_TOOL` and `ZIF_AIB_TOOL_CONFIG` themselves keep working.
 
 ## Maintenance app
 
