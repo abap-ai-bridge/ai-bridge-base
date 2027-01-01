@@ -2,13 +2,13 @@
 
 You have MCP servers in ABAP that are built with the open source library [mcp2](https://github.com/abap-ai/mcp2)? Their tools also run in the AI Bridge. The server class stays as it is, you only register it. Around each call the bridge then puts its authorization check, release, lock, limit and audit.
 
-**Status:** tested outside SAP against mcp2 1.0.0 and its demo server. Not tested yet with mcp2 installed in an SAP system.
+**Status:** tested on ABAP Platform 2023 with the demo server `ZCL_MCP2_DEMO_BASIC`: registering its tools, calls and errors. Writing tools were only tested outside SAP, against mcp2 1.0.0. Not tested yet: a call by an MCP client, and a server of a customer.
 
 ## What you need
 
 - mcp2 and your server class stay installed, the bridge calls them. The service of mcp2 in SICF is no longer needed. Deactivate it once all clients use the bridge, otherwise the tools can still be called without the checks of the bridge.
 - Your class has the interface `ZIF_MCP2_SERVER`, usually through `ZCL_MCP2_TOOL_SERVER_BASE` or `ZCL_MCP2_SERVER_BASE`. This is also true for [mcp2-702](https://github.com/abap-ai/mcp2-702), it has the same names. Servers for the first version, [mcp](https://github.com/abap-ai/mcp) with `ZIF_MCP_SERVER`, do not fit. mcp2 has a [guide for the change](https://github.com/abap-ai/mcp2/blob/main/docs/MigrationV1.md).
-- mcp2, your class and the tool base should lie in the same software component, for example `HOME`. Otherwise ABAP Cloud may refuse the calls.
+- mcp2, your class and the tool base should lie in the same software component. With all of them in `HOME` it works. A class in `$TMP` is not found, other combinations have not been tried.
 
 mcp2 is archived, its author no longer maintains it. Write new tools [with the classes of the bridge](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/tool-with-own-code.md).
 
