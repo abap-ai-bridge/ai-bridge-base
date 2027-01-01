@@ -1,4 +1,4 @@
-@AccessControl.authorizationCheck: #CHECK
+@AccessControl.authorizationCheck: #MANDATORY
 @EndUserText.label: 'AI Bridge: Tools'
 define view entity ZI_AIB_ToolVH
   as select from zaib_tool
