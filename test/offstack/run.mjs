@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const build = join(root, "build");
+// Version 1.0.0. MIT License, only loaded for the tests
+const MCP2 = "cc9bb1849ee7f6d37868900532581e27502bf9fd";
 const OPEN_ABAP_CORE = "84cd297ed4403619e848e9b2552beed47215ae72";
 
 rmSync(build, { recursive: true, force: true });
@@ -16,16 +18,23 @@ cpSync(join(root, "src"), join(build, "src"), {
   // CDS, DCL, RAP and authorization objects cannot be transpiled
   filter: (path) => !/\.(suso|auth)\.xml$/.test(path),
 });
+// The glue for mcp2 runs against the real library here. In SAP it has unit tests with doubles.
+cpSync(join(root, "test/mcp2"), join(build, "src/zaib_test_mcp2"), { recursive: true });
 cpSync(join(root, "test/offstack/setup.mjs"), join(build, "setup.mjs"));
 writeFileSync(join(build, "abap_transpile.json"), JSON.stringify({
   input_folder: "src",
   output_folder: "output",
-  libs: [{ url: "https://github.com/open-abap/open-abap-core", ref: OPEN_ABAP_CORE }],
+  libs: [
+    { url: "https://github.com/open-abap/open-abap-core", ref: OPEN_ABAP_CORE },
+    { url: "https://github.com/abap-ai/mcp2", ref: MCP2 },
+  ],
   write_unit_tests: true,
   options: {
     addFilenames: true,
     addCommonJS: true,
     unknownTypes: "runtimeError",
+    // Here a cast to a type that is only known at runtime always works
+    skip: [{ object: "ZCL_AIB_MCP2_TOOL", class: "ltcl_test", method: "not_a_server" }],
     setup: { filename: "../setup.mjs", preFunction: "setup" },
   },
 }, null, 2));
