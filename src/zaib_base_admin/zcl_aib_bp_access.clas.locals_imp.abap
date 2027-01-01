@@ -19,6 +19,7 @@ CLASS lhc_access DEFINITION INHERITING FROM cl_abap_behavior_handler.
     METHODS back_to_draft FOR MODIFY IMPORTING keys FOR ACTION access~backtodraft RESULT result.
     METHODS set_defaults FOR DETERMINE ON MODIFY IMPORTING keys FOR access~setdefaults.
     METHODS validate_access FOR VALIDATE ON SAVE IMPORTING keys FOR access~validateaccess.
+    METHODS record_changes FOR VALIDATE ON SAVE IMPORTING keys FOR access~recordchanges.
     METHODS set_status
       IMPORTING keys          TYPE tt_key
                 status        TYPE zaib_access-status
@@ -32,6 +33,7 @@ ENDCLASS.
 CLASS lhc_access IMPLEMENTATION.
   METHOD get_global_authorizations.
     DATA(allowed) = COND #( WHEN zcl_aib_admin=>may_maintain_access( ) = abap_true
+                             AND zcl_aib_transport=>get( )->is_editable( 'ZAIB_ACCESS' ) = abap_true
                             THEN if_abap_behv=>auth-allowed ELSE if_abap_behv=>auth-unauthorized ).
     result = VALUE #( %create = allowed %update = allowed %delete = allowed %action-edit = allowed ).
   ENDMETHOD.
@@ -39,6 +41,7 @@ CLASS lhc_access IMPLEMENTATION.
   METHOD get_instance_authorizations.
     LOOP AT keys INTO DATA(key).
       DATA(allowed) = COND #( WHEN zcl_aib_admin=>may_maintain_access( key-accessid ) = abap_true
+                               AND zcl_aib_transport=>get( )->is_editable( 'ZAIB_ACCESS' ) = abap_true
                               THEN if_abap_behv=>auth-allowed ELSE if_abap_behv=>auth-unauthorized ).
       APPEND VALUE #( %tky = key-%tky %update = allowed %delete = allowed %action-edit = allowed ) TO result.
     ENDLOOP.
@@ -214,6 +217,44 @@ CLASS lhc_access IMPLEMENTATION.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |Tool { tool } does not exist.| ).
       ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD record_changes.
+    DATA(transport) = zcl_aib_transport=>get( ).
+    IF transport->is_allowed( 'ZAIB_ACCESS' ) = abap_false.
+      APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
+                                    text     = zcl_aib_transport=>not_recorded( ) ) TO reported-%other.
+      RETURN.
+    ENDIF.
+    DATA rows TYPE STANDARD TABLE OF zaib_access WITH EMPTY KEY.
+    rows = VALUE #( FOR key IN keys ( access_id = key-accessid ) ).
+    " The access point travels with all its rows: the saved ones, in case they are deleted now, and the new ones
+    READ ENTITIES OF zr_aib_accesstp IN LOCAL MODE
+      ENTITY access BY \_toolset FIELDS ( toolset ) WITH CORRESPONDING #( keys ) RESULT DATA(new_toolsets)
+      ENTITY access BY \_tool FIELDS ( toolname ) WITH CORRESPONDING #( keys ) RESULT DATA(new_tools).
+    SELECT FROM zaib_acc_toolset FIELDS *
+      FOR ALL ENTRIES IN @rows WHERE access_id = @rows-access_id INTO TABLE @DATA(toolsets).
+    toolsets = VALUE #( BASE toolsets FOR child IN new_toolsets ( access_id = child-accessid toolset = child-toolset ) ).
+    SORT toolsets BY access_id toolset.
+    DELETE ADJACENT DUPLICATES FROM toolsets COMPARING access_id toolset.
+    SELECT FROM zaib_acc_tool FIELDS *
+      FOR ALL ENTRIES IN @rows WHERE access_id = @rows-access_id INTO TABLE @DATA(tools).
+    tools = VALUE #( BASE tools FOR child IN new_tools ( access_id = child-accessid tool_name = child-toolname ) ).
+    SORT tools BY access_id tool_name.
+    DELETE ADJACENT DUPLICATES FROM tools COMPARING access_id tool_name.
+    TRY.
+        DATA(request) = transport->record( table = 'ZAIB_ACCESS' rows = rows ).
+        transport->record( table = 'ZAIB_ACC_TOOLSET' rows = toolsets ).
+        transport->record( table = 'ZAIB_ACC_TOOL' rows = tools ).
+        APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
+                                      text     = zcl_aib_transport=>recorded( request ) ) TO reported-%other.
+      CATCH zcx_aib_tool INTO DATA(error).
+        LOOP AT keys INTO DATA(failed_key).
+          APPEND VALUE #( %tky = failed_key-%tky ) TO failed-access.
+          APPEND VALUE #( %tky = failed_key-%tky
+                          %msg = new_message_with_text( text = error->get_text( ) ) ) TO reported-access.
+        ENDLOOP.
+    ENDTRY.
   ENDMETHOD.
 ENDCLASS.
 

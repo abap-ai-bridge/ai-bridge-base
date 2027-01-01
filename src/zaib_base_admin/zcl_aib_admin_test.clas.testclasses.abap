@@ -1,9 +1,36 @@
+"! Remembers what would be recorded. Without it the tests would write into a real request.
+CLASS ltd_transport DEFINITION FOR TESTING FINAL.
+  PUBLIC SECTION.
+    INTERFACES zif_aib_transport.
+    DATA is_editable TYPE abap_bool VALUE abap_true.
+    DATA is_allowed TYPE abap_bool VALUE abap_true.
+    DATA error TYPE string.
+    "! TABLE:number of rows; for every call
+    DATA log TYPE string.
+ENDCLASS.
+CLASS ltd_transport IMPLEMENTATION.
+  METHOD zif_aib_transport~is_editable.
+    result = is_editable.
+  ENDMETHOD.
+  METHOD zif_aib_transport~is_allowed.
+    result = is_allowed.
+  ENDMETHOD.
+  METHOD zif_aib_transport~record.
+    IF error IS NOT INITIAL.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = error ).
+    ENDIF.
+    log = |{ log }{ table }:{ lines( rows ) };|.
+    result = `TEST`.
+  ENDMETHOD.
+ENDCLASS.
+
 "! From an empty configuration to a tool that answers, only with what the app offers.
 "! The tables are doubles, so nothing here touches the real configuration.
 CLASS ltcl_tool DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
   PRIVATE SECTION.
     CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.
     CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    DATA transport TYPE REF TO ltd_transport.
     CLASS-METHODS class_setup.
     CLASS-METHODS class_teardown.
     METHODS setup.
@@ -38,6 +65,11 @@ CLASS ltcl_tool DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS deletes_draft_with_fields FOR TESTING.
     METHODS view_fields_only_once FOR TESTING.
     METHODS view_fields_only_in_draft FOR TESTING.
+    METHODS records_tool_with_fields FOR TESTING.
+    METHODS records_deleted_fields FOR TESTING.
+    METHODS failed_recording_stops_saving FOR TESTING.
+    METHODS saves_without_transports FOR TESTING.
+    METHODS closed_client_is_not_changed FOR TESTING.
 ENDCLASS.
 CLASS ltcl_tool IMPLEMENTATION.
   METHOD class_setup.
@@ -55,11 +87,14 @@ CLASS ltcl_tool IMPLEMENTATION.
     cds_environment->destroy( ).
   ENDMETHOD.
   METHOD setup.
+    transport = NEW #( ).
+    zcl_aib_transport=>inject( transport ).
     cds_environment->clear_doubles( ).
     sql_environment->clear_doubles( ).
     INSERT zaib_toolset FROM @( VALUE #( toolset = 'TEST' status = 'R' description = 'Test' ) ).
   ENDMETHOD.
   METHOD teardown.
+    zcl_aib_transport=>inject( ).
     ROLLBACK ENTITIES.
   ENDMETHOD.
   METHOD create_tool.
@@ -251,12 +286,52 @@ CLASS ltcl_tool IMPLEMENTATION.
     cl_abap_unit_assert=>assert_false( add_view_fields( if_abap_behv=>mk-off ) ).
     cl_abap_unit_assert=>assert_equals( act = count_fields( if_abap_behv=>mk-off ) exp = before ).
   ENDMETHOD.
+  METHOD records_tool_with_fields.
+    create_tool( ).
+    DATA(fields) = count_fields( '00' ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = transport->log exp = |*ZAIB_TOOL:1;ZAIB_TOOL_FIELD:{ fields };*| ).
+  ENDMETHOD.
+  METHOD records_deleted_fields.
+    create_tool( ).
+    DATA(fields) = count_fields( '00' ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    transport->log = ``.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool DELETE FROM VALUE #( ( toolname = 'test_orders' ) ) FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_initial( failed-tool ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    cl_abap_unit_assert=>assert_char_cp( act = transport->log exp = |*ZAIB_TOOL:1;ZAIB_TOOL_FIELD:{ fields };*| ).
+  ENDMETHOD.
+  METHOD failed_recording_stops_saving.
+    transport->error = `No request`.
+    create_tool( ).
+    cl_abap_unit_assert=>assert_equals( act = commit( ) exp = `No request` ).
+    SELECT SINGLE FROM zaib_tool FIELDS @abap_true WHERE tool_name = 'test_orders' INTO @DATA(is_saved).
+    cl_abap_unit_assert=>assert_initial( is_saved ).
+  ENDMETHOD.
+  METHOD saves_without_transports.
+    transport->is_allowed = abap_false.
+    create_tool( ).
+    cl_abap_unit_assert=>assert_initial( commit( ) ).
+    cl_abap_unit_assert=>assert_initial( transport->log ).
+    cl_abap_unit_assert=>assert_equals( act = status_in_db( ) exp = zif_aib_catalog=>status-draft ).
+  ENDMETHOD.
+  METHOD closed_client_is_not_changed.
+    transport->is_editable = abap_false.
+    MODIFY ENTITIES OF zr_aib_tooltp
+      ENTITY tool CREATE FIELDS ( toolname toolset description )
+      WITH VALUE #( ( %cid = 'T' toolname = 'test_orders' toolset = 'TEST' description = 'Test' ) )
+      FAILED DATA(failed).
+    cl_abap_unit_assert=>assert_not_initial( failed-tool ).
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS ltcl_toolset DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
   PRIVATE SECTION.
     CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.
     CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    DATA transport TYPE REF TO ltd_transport.
     CLASS-METHODS class_setup.
     CLASS-METHODS class_teardown.
     METHODS setup.
@@ -280,10 +355,13 @@ CLASS ltcl_toolset IMPLEMENTATION.
     cds_environment->destroy( ).
   ENDMETHOD.
   METHOD setup.
+    transport = NEW #( ).
+    zcl_aib_transport=>inject( transport ).
     cds_environment->clear_doubles( ).
     sql_environment->clear_doubles( ).
   ENDMETHOD.
   METHOD teardown.
+    zcl_aib_transport=>inject( ).
     ROLLBACK ENTITIES.
   ENDMETHOD.
   METHOD create.
@@ -326,6 +404,7 @@ CLASS ltcl_access DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINA
   PRIVATE SECTION.
     CLASS-DATA cds_environment TYPE REF TO if_cds_test_environment.
     CLASS-DATA sql_environment TYPE REF TO if_osql_test_environment.
+    DATA transport TYPE REF TO ltd_transport.
     CLASS-METHODS class_setup.
     CLASS-METHODS class_teardown.
     METHODS setup.
@@ -369,12 +448,15 @@ CLASS ltcl_access IMPLEMENTATION.
     cds_environment->destroy( ).
   ENDMETHOD.
   METHOD setup.
+    transport = NEW #( ).
+    zcl_aib_transport=>inject( transport ).
     cds_environment->clear_doubles( ).
     sql_environment->clear_doubles( ).
     INSERT zaib_toolset FROM @( VALUE #( toolset = 'TEST' status = 'R' description = 'Test' ) ).
     INSERT zaib_tool FROM @( VALUE #( tool_name = 'test_orders' toolset = 'TEST' status = 'R' ) ).
   ENDMETHOD.
   METHOD teardown.
+    zcl_aib_transport=>inject( ).
     ROLLBACK ENTITIES.
   ENDMETHOD.
   METHOD create.

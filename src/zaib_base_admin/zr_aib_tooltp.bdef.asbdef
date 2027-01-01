@@ -29,6 +29,8 @@ etag master LocalLastChangedAt
 
   determination setDefaults on modify { create; }
   validation validateTool on save { create; update; }
+  // Not in Prepare: only what is really saved belongs into a request
+  validation recordChanges on save { create; update; delete; }
 
   side effects
   {

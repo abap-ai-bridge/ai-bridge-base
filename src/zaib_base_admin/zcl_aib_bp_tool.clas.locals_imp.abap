@@ -17,6 +17,7 @@ CLASS lhc_tool DEFINITION INHERITING FROM cl_abap_behavior_handler.
     METHODS add_view_fields FOR MODIFY IMPORTING keys FOR ACTION tool~addviewfields RESULT result.
     METHODS set_defaults FOR DETERMINE ON MODIFY IMPORTING keys FOR tool~setdefaults.
     METHODS validate_tool FOR VALIDATE ON SAVE IMPORTING keys FOR tool~validatetool.
+    METHODS record_changes FOR VALIDATE ON SAVE IMPORTING keys FOR tool~recordchanges.
     METHODS set_status
       IMPORTING keys          TYPE tt_key
                 status        TYPE zaib_tool-status
@@ -29,6 +30,7 @@ ENDCLASS.
 CLASS lhc_tool IMPLEMENTATION.
   METHOD get_global_authorizations.
     DATA(allowed) = COND #( WHEN zcl_aib_admin=>may_maintain( ) = abap_true
+                             AND zcl_aib_transport=>get( )->is_editable( 'ZAIB_TOOL' ) = abap_true
                             THEN if_abap_behv=>auth-allowed ELSE if_abap_behv=>auth-unauthorized ).
     result = VALUE #( %create = allowed %update = allowed %delete = allowed %action-edit = allowed ).
   ENDMETHOD.
@@ -38,6 +40,7 @@ CLASS lhc_tool IMPLEMENTATION.
       ENTITY tool FIELDS ( toolset ) WITH CORRESPONDING #( keys ) RESULT DATA(tools).
     LOOP AT tools INTO DATA(tool).
       DATA(allowed) = COND #( WHEN zcl_aib_admin=>may_maintain( tool-toolset ) = abap_true
+                               AND zcl_aib_transport=>get( )->is_editable( 'ZAIB_TOOL' ) = abap_true
                               THEN if_abap_behv=>auth-allowed ELSE if_abap_behv=>auth-unauthorized ).
       APPEND VALUE #( %tky = tool-%tky %update = allowed %delete = allowed %action-edit = allowed ) TO result.
     ENDLOOP.
@@ -206,6 +209,37 @@ CLASS lhc_tool IMPLEMENTATION.
       RAISE EXCEPTION NEW zcx_aib_tool(
         message = |{ tool-source } needs an access control and authorizationCheck #MANDATORY.| ).
     ENDIF.
+  ENDMETHOD.
+
+  METHOD record_changes.
+    DATA(transport) = zcl_aib_transport=>get( ).
+    IF transport->is_allowed( 'ZAIB_TOOL' ) = abap_false.
+      APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
+                                    text     = zcl_aib_transport=>not_recorded( ) ) TO reported-%other.
+      RETURN.
+    ENDIF.
+    DATA rows TYPE STANDARD TABLE OF zaib_tool WITH EMPTY KEY.
+    rows = VALUE #( FOR key IN keys ( tool_name = key-toolname ) ).
+    " The tool travels with all its rows: the saved ones, in case they are deleted now, and the new ones
+    READ ENTITIES OF zr_aib_tooltp IN LOCAL MODE
+      ENTITY tool BY \_field FIELDS ( fieldname ) WITH CORRESPONDING #( keys ) RESULT DATA(new_fields).
+    SELECT FROM zaib_tool_field FIELDS *
+      FOR ALL ENTRIES IN @rows WHERE tool_name = @rows-tool_name INTO TABLE @DATA(fields).
+    fields = VALUE #( BASE fields FOR child IN new_fields ( tool_name = child-toolname field_name = child-fieldname ) ).
+    SORT fields BY tool_name field_name.
+    DELETE ADJACENT DUPLICATES FROM fields COMPARING tool_name field_name.
+    TRY.
+        DATA(request) = transport->record( table = 'ZAIB_TOOL' rows = rows ).
+        transport->record( table = 'ZAIB_TOOL_FIELD' rows = fields ).
+        APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
+                                      text     = zcl_aib_transport=>recorded( request ) ) TO reported-%other.
+      CATCH zcx_aib_tool INTO DATA(error).
+        LOOP AT keys INTO DATA(failed_key).
+          APPEND VALUE #( %tky = failed_key-%tky ) TO failed-tool.
+          APPEND VALUE #( %tky = failed_key-%tky
+                          %msg = new_message_with_text( text = error->get_text( ) ) ) TO reported-tool.
+        ENDLOOP.
+    ENDTRY.
   ENDMETHOD.
 ENDCLASS.
 
