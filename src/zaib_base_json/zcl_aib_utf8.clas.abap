@@ -13,7 +13,8 @@ CLASS zcl_aib_utf8 DEFINITION PUBLIC FINAL CREATE PRIVATE.
       RAISING   zcx_aib_json.
   PRIVATE SECTION.
     CONSTANTS converter_class TYPE string VALUE `CL_ABAP_CONV_CODEPAGE`.
-    CONSTANTS old_class TYPE string VALUE `CL_ABAP_CODEPAGE`.
+    " No constant: ABAP Cloud looks into constants and refuses a class that is not released
+    CLASS-DATA old_class TYPE string VALUE `CL_ABAP_CODEPAGE`.
 ENDCLASS.
 CLASS zcl_aib_utf8 IMPLEMENTATION.
   METHOD encode.
@@ -28,7 +29,7 @@ CLASS zcl_aib_utf8 IMPLEMENTATION.
           CATCH cx_sy_dyn_call_illegal_class.
             CALL METHOD (old_class)=>('CONVERT_TO')
               EXPORTING source = text
-              RECEIVING output = result.
+              RECEIVING result = result.
         ENDTRY.
       CATCH cx_root INTO error.
         RAISE EXCEPTION TYPE zcx_aib_json EXPORTING message = `Invalid text` previous = error.
@@ -47,7 +48,7 @@ CLASS zcl_aib_utf8 IMPLEMENTATION.
           CATCH cx_sy_dyn_call_illegal_class.
             CALL METHOD (old_class)=>('CONVERT_FROM')
               EXPORTING source = bytes
-              RECEIVING output = result.
+              RECEIVING result = result.
         ENDTRY.
       CATCH cx_root INTO error.
         RAISE EXCEPTION TYPE zcx_aib_json EXPORTING message = `Invalid bytes` previous = error.
