@@ -39,11 +39,29 @@ A process cannot be reached from outside and a server cannot be used as a proces
 6. The input must match the input schema of the tool.
 7. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
 
-`ZAIB_AUDIT` gets a row for every call, also for rejected ones. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition. The caller only learns about the limit, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user. `INSTRUCTIONS` of the access point is a text for the model about all its tools. Only users who may use at least one of them get it.
 
 A view tool lists its fields in `ZAIB_TOOL_FIELD`. `ROLE` is `R` for a mandatory filter, `O` for an optional one and empty for output only. `FILTER_KIND` is empty for one value, `R` for a range with the inputs `<name>From` and `<name>To`, `L` for a list of up to 50 values.
+
+## How much is logged
+
+Every access point and every toolset has two settings:
+
+- `LOG_SAP` is for `ZAIB_AUDIT`.
+- `LOG_EDGE` is for an MCP server in front of SAP, which does not exist yet. Until then it has no effect.
+
+| Value | What `ZAIB_AUDIT` gets |
+| --- | --- |
+| `F` full | every call with its arguments |
+| `S` short | every call without the arguments |
+| `N` none | only refused, failed and writing calls, without the arguments |
+| empty | at an access point: the toolset decides. At a toolset: full |
+
+The access point wins over the toolset. The data that a tool returns is never logged. The message of a failed call stays in the log even at `S` and `N` and can name a value from the arguments.
+
+At `N` a reading tool that ends in a short dump leaves no row, only the dump. The limit of calls per minute does not need the log and works at every level. These settings do not change what `ai-bridge-agent` stores about its own runs.
 
 ## Tools with their own code
 

@@ -6,8 +6,10 @@ CLASS zcl_aib_catalog DEFINITION PUBLIC FINAL CREATE PUBLIC.
       BEGIN OF ty_row.
         INCLUDE TYPE zif_aib_catalog=>ty_entry.
     TYPES:
-        text    TYPE zaib_tool_text-description,
-        enabled TYPE zaib_acc_tool-enabled,
+        text            TYPE zaib_tool_text-description,
+        enabled         TYPE zaib_acc_tool-enabled,
+        access_log_sap  TYPE zaib_access-log_sap,
+        toolset_log_sap TYPE zaib_toolset-log_sap,
       END OF ty_row,
       tt_row TYPE STANDARD TABLE OF ty_row WITH DEFAULT KEY.
     "! Adds language and locks
@@ -15,13 +17,18 @@ CLASS zcl_aib_catalog DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING access_id     TYPE zaib_access-access_id
                 rows          TYPE tt_row
       RETURNING VALUE(result) TYPE zif_aib_catalog=>tt_entry.
+    METHODS log_level
+      IMPORTING access        TYPE zaib_access-log_sap
+                toolset       TYPE zaib_toolset-log_sap OPTIONAL
+      RETURNING VALUE(result) TYPE zaib_access-log_sap.
 ENDCLASS.
 CLASS zcl_aib_catalog IMPLEMENTATION.
   METHOD zif_aib_catalog~read_all.
     DATA rows TYPE tt_row.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, x~description AS text
+           s~status AS toolset_status, x~description AS text,
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
@@ -32,7 +39,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       INTO CORRESPONDING FIELDS OF TABLE @rows.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, z~enabled, x~description AS text
+           s~status AS toolset_status, z~enabled, x~description AS text,
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
       FROM zaib_access AS a
         INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
         INNER JOIN zaib_tool AS t ON t~tool_name = z~tool_name
@@ -53,7 +61,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     ENDIF.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, x~description AS text
+           s~status AS toolset_status, x~description AS text,
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
       FROM zaib_access AS a
         INNER JOIN zaib_acc_toolset AS z ON z~access_id = a~access_id
         INNER JOIN zaib_toolset AS s ON s~toolset = z~toolset
@@ -64,7 +73,8 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
       INTO CORRESPONDING FIELDS OF TABLE @rows.
     SELECT t~tool_name, t~toolset, t~class_name, t~source, t~status, t~max_rows, t~description,
            a~kind AS access_kind, a~status AS access_status, a~calls_per_min, a~may_write,
-           s~status AS toolset_status, z~enabled, x~description AS text
+           s~status AS toolset_status, z~enabled, x~description AS text,
+           a~log_sap AS access_log_sap, s~log_sap AS toolset_log_sap
       FROM zaib_access AS a
         INNER JOIN zaib_acc_tool AS z ON z~access_id = a~access_id
         INNER JOIN zaib_tool AS t ON t~tool_name = z~tool_name
@@ -80,6 +90,24 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
     SELECT SINGLE instructions FROM zaib_access
       WHERE access_id = @access_id
       INTO @result.
+  ENDMETHOD.
+
+  METHOD zif_aib_catalog~read_log_level.
+    DATA access_level TYPE zaib_access-log_sap.
+    SELECT SINGLE log_sap FROM zaib_access
+      WHERE access_id = @access_id
+      INTO @access_level.
+    result = log_level( access_level ).
+  ENDMETHOD.
+
+  METHOD log_level.
+    result = access.
+    IF result IS INITIAL.
+      result = toolset.
+    ENDIF.
+    IF result <> zif_aib_catalog=>log_level-short AND result <> zif_aib_catalog=>log_level-none.
+      result = zif_aib_catalog=>log_level-full. " also for an unknown value: rather too much than too little
+    ENDIF.
   ENDMETHOD.
 
   METHOD zif_aib_catalog~read_mandatory.
@@ -108,6 +136,7 @@ CLASS zcl_aib_catalog IMPLEMENTATION.
         entry-description = row-text.
       ENDIF.
       entry-is_off = boolc( row-access_kind = zif_aib_catalog=>kind-process AND row-enabled = abap_false ).
+      entry-log_sap = log_level( access = row-access_log_sap toolset = row-toolset_log_sap ).
       CLEAR: entry-is_locked, entry-lock_reason.
       LOOP AT locks INTO DATA(lock).
         IF ( lock-object_kind = zif_aib_catalog=>lock_kind-access AND lock-object_name = access_id )

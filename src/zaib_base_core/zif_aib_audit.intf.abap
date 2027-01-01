@@ -1,5 +1,6 @@
 "! Internal: audit. Only writes, the commit is done by ZIF_AIB_TX.
 INTERFACE zif_aib_audit PUBLIC.
+  "! Takes the current time if the entry has none
   METHODS start
     IMPORTING entry TYPE zaib_audit.
   METHODS finish

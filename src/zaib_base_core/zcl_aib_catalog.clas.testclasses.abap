@@ -22,6 +22,13 @@ CLASS ltcl_catalog DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS tool_switched_off FOR TESTING.
     METHODS server_ignores_single_tools FOR TESTING.
     METHODS mandatory_even_if_missing FOR TESTING.
+    METHODS assert_log_level
+      IMPORTING of_access  TYPE zaib_access-log_sap
+                of_toolset TYPE zaib_toolset-log_sap
+                exp        TYPE zaib_access-log_sap.
+    METHODS log_level_of_server FOR TESTING.
+    METHODS log_level_of_process FOR TESTING.
+    METHODS log_level_without_tool FOR TESTING.
 ENDCLASS.
 CLASS ltcl_catalog IMPLEMENTATION.
   METHOD class_setup.
@@ -162,5 +169,32 @@ CLASS ltcl_catalog IMPLEMENTATION.
     INSERT zaib_acc_tool FROM @assignment.
     cl_abap_unit_assert=>assert_equals( act = cut->read_mandatory( 'ACC' )
                                         exp = VALUE zif_aib_catalog=>tt_tool_name( ( 'does_not_exist' ) ) ).
+  ENDMETHOD.
+  METHOD assert_log_level.
+    UPDATE zaib_access SET log_sap = @of_access WHERE access_id = 'ACC'.
+    UPDATE zaib_toolset SET log_sap = @of_toolset WHERE toolset = 'SET'.
+    DATA(entry) = cut->read_one( access_id = 'ACC' tool = `first` ).
+    cl_abap_unit_assert=>assert_equals( act = entry-log_sap exp = exp ).
+    READ TABLE cut->read_all( 'ACC' ) INTO entry INDEX 1.
+    cl_abap_unit_assert=>assert_equals( act = entry-log_sap exp = exp ).
+  ENDMETHOD.
+  METHOD log_level_of_server.
+    assert_log_level( of_access = ' ' of_toolset = ' ' exp = 'F' ). " as before this setting existed
+    assert_log_level( of_access = ' ' of_toolset = 'N' exp = 'N' ).
+    assert_log_level( of_access = 'S' of_toolset = ' ' exp = 'S' ).
+    assert_log_level( of_access = 'F' of_toolset = 'N' exp = 'F' ). " the access point wins
+    assert_log_level( of_access = 'N' of_toolset = 'F' exp = 'N' ).
+    assert_log_level( of_access = '?' of_toolset = 'N' exp = 'F' ).
+  ENDMETHOD.
+  METHOD log_level_of_process.
+    make_process( abap_true ).
+    assert_log_level( of_access = ' ' of_toolset = 'S' exp = 'S' ).
+    assert_log_level( of_access = 'N' of_toolset = 'S' exp = 'N' ).
+  ENDMETHOD.
+  METHOD log_level_without_tool.
+    cl_abap_unit_assert=>assert_equals( act = cut->read_log_level( 'ACC' ) exp = 'F' ).
+    cl_abap_unit_assert=>assert_equals( act = cut->read_log_level( 'OTHER' ) exp = 'F' ).
+    UPDATE zaib_access SET log_sap = 'N' WHERE access_id = 'ACC'.
+    cl_abap_unit_assert=>assert_equals( act = cut->read_log_level( 'ACC' ) exp = 'N' ).
   ENDMETHOD.
 ENDCLASS.

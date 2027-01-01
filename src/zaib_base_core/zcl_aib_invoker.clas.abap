@@ -93,6 +93,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     DATA unexpected_error TYPE REF TO cx_root.
     DATA after_save TYPE REF TO lcl_after_save.
     DATA saved TYPE abap_bool.
+    DATA log_level TYPE zaib_access-log_sap.
+    DATA is_logged TYPE abap_bool.
 
     TRY.
         audit_entry-call_id = cl_system_uuid=>create_uuid_x16_static( ).
@@ -105,7 +107,9 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     DATA(entry) = catalog->read_one( access_id = context-access_id tool = tool ).
     IF entry-tool_name IS INITIAL.
       verdict-reason = reason_code-access.
+      log_level = catalog->read_log_level( context-access_id ).
     ELSE.
+      log_level = entry-log_sap.
       verdict = check( context = context entry = entry ).
       " Only calls that would run count. The commit below releases the counter right away.
       IF verdict-reason IS INITIAL
@@ -115,7 +119,13 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       ENDIF.
     ENDIF.
 
+    " Without a log only reading calls that succeed leave no trace. Whether one succeeds shows at the end.
+    is_logged = boolc( log_level <> zif_aib_catalog=>log_level-none
+                       OR verdict-reason IS NOT INITIAL
+                       OR verdict-def-activity <> zif_aib_tool=>activity_read ).
+
     " Commit the audit start. If the tool dumps, an entry without an end time remains.
+    GET TIME STAMP FIELD audit_entry-ts_start.
     audit_entry-uname     = sy-uname.
     audit_entry-direction = context-direction.
     audit_entry-access_id = context-access_id.
@@ -123,9 +133,13 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     audit_entry-trace_id  = context-trace_id.
     audit_entry-toolset   = entry-toolset.
     audit_entry-tool_name = tool.
-    audit_entry-args_json = args_json.
+    IF log_level <> zif_aib_catalog=>log_level-short AND log_level <> zif_aib_catalog=>log_level-none.
+      audit_entry-args_json = args_json.
+    ENDIF.
     audit_entry-reason    = verdict-reason.
-    audit->start( audit_entry ).
+    IF is_logged = abap_true.
+      audit->start( audit_entry ).
+    ENDIF.
 
     IF verdict-reason IS NOT INITIAL.
       result-status = zif_aib_invoker=>status-unavail.
@@ -182,11 +196,17 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     IF saved = abap_false.
       tx->discard( ). " reading and failed tools leave nothing behind
     ENDIF.
-    audit->finish( call_id   = audit_entry-call_id
-                   outcome   = result-status
-                   row_count = tool_result-row_count
-                   message   = log_message ).
-    tx->save_log( ).
+    IF is_logged = abap_false AND result-status <> zif_aib_invoker=>status-success.
+      audit->start( audit_entry ). " with the time of the call
+      is_logged = abap_true.
+    ENDIF.
+    IF is_logged = abap_true.
+      audit->finish( call_id   = audit_entry-call_id
+                     outcome   = result-status
+                     row_count = tool_result-row_count
+                     message   = log_message ).
+      tx->save_log( ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD is_usable.
