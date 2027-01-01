@@ -42,6 +42,7 @@ INTERFACE zif_aib_catalog PUBLIC.
       lock_reason    TYPE zaib_lock-reason,
       log_sap        TYPE zaib_access-log_sap, " never initial
       log_edge       TYPE zaib_access-log_edge, " initial: not set, the edge decides
+      is_protected   TYPE abap_bool,          " the model must only see placeholders, set at the toolset
     END OF ty_entry,
     tt_entry TYPE STANDARD TABLE OF ty_entry WITH DEFAULT KEY,
     tt_tool_name TYPE STANDARD TABLE OF zaib_tool-tool_name WITH DEFAULT KEY.

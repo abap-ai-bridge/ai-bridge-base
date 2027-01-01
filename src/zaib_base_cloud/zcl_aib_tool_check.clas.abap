@@ -8,6 +8,10 @@ CLASS zcl_aib_tool_check DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING tool   TYPE zaib_tool
                 fields TYPE zcl_aib_tool_view=>tt_config
       RAISING   zcx_aib_tool.
+    "! Data protection can only be switched on if every tool of the toolset that clients can call supports it
+    METHODS check_toolset
+      IMPORTING toolset TYPE zaib_toolset
+      RAISING   zcx_aib_tool.
     METHODS check_tool_name
       IMPORTING name TYPE csequence
       RAISING   zcx_aib_tool.
@@ -23,8 +27,12 @@ CLASS zcl_aib_tool_check DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING fields TYPE zcl_aib_tool_view=>tt_config
       RAISING   zcx_aib_tool.
     METHODS check_definition
-      IMPORTING tool   TYPE zaib_tool
-                fields TYPE zcl_aib_tool_view=>tt_config
+      IMPORTING tool         TYPE zaib_tool
+                fields       TYPE zcl_aib_tool_view=>tt_config
+                is_protected TYPE abap_bool
+      RAISING   zcx_aib_tool.
+    METHODS check_protected_tool
+      IMPORTING tool TYPE REF TO zif_aib_tool
       RAISING   zcx_aib_tool.
 ENDCLASS.
 CLASS zcl_aib_tool_check IMPLEMENTATION.
@@ -43,7 +51,33 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `Description is mandatory, the model chooses the tool by it.`.
     ENDIF.
     check_json_names( fields ).
-    check_definition( tool = tool fields = fields ).
+    SELECT SINGLE FROM zaib_toolset FIELDS is_protected WHERE toolset = @tool-toolset INTO @DATA(is_protected).
+    IF sy-subrc <> 0.
+      is_protected = abap_false.
+    ENDIF.
+    check_definition( tool = tool fields = fields is_protected = is_protected ).
+  ENDMETHOD.
+
+  METHOD check_toolset.
+    DATA fields TYPE zcl_aib_tool_view=>tt_config.
+    check_id( toolset-toolset ).
+    IF toolset-is_protected = abap_false.
+      RETURN.
+    ENDIF.
+    SELECT FROM zaib_tool FIELDS * WHERE toolset = @toolset-toolset ORDER BY tool_name INTO TABLE @DATA(tools).
+    LOOP AT tools INTO DATA(tool).
+      IF is_callable( tool-status ) = abap_false.
+        CONTINUE.
+      ENDIF.
+      SELECT FROM zaib_tool_field FIELDS * WHERE tool_name = @tool-tool_name ORDER BY pos, field_name INTO TABLE @fields.
+      TRY.
+          check_definition( tool = tool fields = fields is_protected = abap_true ).
+        CATCH zcx_aib_tool INTO DATA(error).
+          RAISE EXCEPTION TYPE zcx_aib_tool
+            EXPORTING message  = |Data protection is not possible yet, tool { tool-tool_name }: { error->message }|
+                      previous = error.
+      ENDTRY.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD check_tool_name.
@@ -88,12 +122,29 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
     IF instance IS INSTANCE OF zcl_aib_tool_view.
       " Also for subclasses. The fields may not be saved yet, so the tool must not read them itself.
       view_tool ?= instance.
-      view_tool->check( source = tool-source fields = fields ).
+      view_tool->check( source = tool-source fields = fields is_protected = is_protected ).
       RETURN.
     ENDIF.
     IF fields IS NOT INITIAL.
       RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = |Only tools with { view_handler } have fields.|.
     ENDIF.
+    IF is_protected = abap_true.
+      check_protected_tool( instance ).
+    ENDIF.
     instance->get_definition( ).
+  ENDMETHOD.
+
+  METHOD check_protected_tool.
+    DATA protected_tool TYPE REF TO zif_aib_protected_tool.
+    IF NOT tool IS INSTANCE OF zif_aib_protected_tool.
+      RAISE EXCEPTION TYPE zcx_aib_tool
+        EXPORTING message = `This tool cannot hide real values, but its toolset demands it.`.
+    ENDIF.
+    protected_tool ?= tool.
+    protected_tool->protect( NEW zcl_aib_vault( ) ).
+    IF tool->get_definition( )-activity <> zif_aib_tool=>activity_read.
+      RAISE EXCEPTION TYPE zcx_aib_tool
+        EXPORTING message = `A tool that changes data cannot be in a toolset with data protection.`.
+    ENDIF.
   ENDMETHOD.
 ENDCLASS.
