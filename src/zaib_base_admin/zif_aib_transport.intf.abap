@@ -10,8 +10,9 @@ INTERFACE zif_aib_transport PUBLIC.
     IMPORTING table         TYPE ty_table
     RETURNING VALUE(result) TYPE abap_bool.
   "! Writes the keys of the rows into a request and returns its number. Deleted rows are recorded in the
-  "! same way. Takes the newest open customizing request of the user, or creates one if there is none.
-  "! Commits the database, so call it before anything is written.
+  "! same way. Takes the newest open customizing request of the user and raises an exception if there is none.
+  "! Commits the database, so call it before anything is written. RAP only allows that with STRICT,
+  "! with STRICT ( 2 ) it ends in a dump.
   METHODS record
     IMPORTING table         TYPE ty_table
               rows          TYPE STANDARD TABLE

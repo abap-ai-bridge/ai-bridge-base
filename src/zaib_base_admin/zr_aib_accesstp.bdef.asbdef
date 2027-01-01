@@ -1,5 +1,6 @@
 managed implementation in class zcl_aib_bp_access unique;
-strict ( 2 );
+// Not strict ( 2 ): the transport API writes and commits in recordChanges, which strict ( 2 ) ends with a dump
+strict;
 with draft;
 
 define behavior for ZR_AIB_AccessTP alias Access

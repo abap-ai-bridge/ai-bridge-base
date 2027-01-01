@@ -1,5 +1,6 @@
 projection;
-strict ( 2 );
+// Not stricter than the base
+strict;
 use draft;
 
 define behavior for ZC_AIB_ToolsetTP alias Toolset

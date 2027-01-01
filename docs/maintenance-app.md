@@ -2,7 +2,7 @@
 
 This guide is for everybody who decides which data of the ABAP system an AI may use. Model connections and limits of processes have their own app in ai-bridge-agent, see [its guide](https://github.com/abap-ai-bridge/ai-bridge-agent/blob/main/docs/maintenance-app.md).
 
-**Not for production yet.** Recording in transport requests is new and has not run in a client with automatic recording. Behavior for users with restricted authorizations has not been tested.
+**Not for production yet.** Recording in transport requests is new and has only been tried with a small test object, not with the app. Behavior for users with restricted authorizations has not been tested.
 
 This guide uses the English labels. With a German logon the labels are in German, messages stay in English.
 
@@ -131,13 +131,14 @@ Toolsets, tools with their fields, and access points with their assignments are 
 
 | Changes in the client | What the app does |
 | --- | --- |
-| automatic recording | records the entry in your newest open customizing request and shows its number. If you have none, it creates one |
-| without automatic recording | saves. SAP's interface records nothing here and does not say so, so transport the entry by hand |
+| automatic recording | records the entry in your newest open customizing request and shows its number. If you have none, it saves nothing and says so |
+| without automatic recording | also needs an open request to save, because the app cannot tell this setting from automatic recording. SAP's interface then records nothing and does not say so, so transport the entry by hand |
 | no transports allowed | saves and tells you that nothing was recorded |
 | no changes allowed | shows everything, *Create*, *Edit*, *Delete* and the status buttons are not available |
 
 - An entry is always recorded completely: a tool with all its fields, an access point with all its toolsets and tools. A deleted entry is recorded too and disappears in the target system.
-- The app only uses requests with the attribute `SAP_CUS_TRANSPORT_CATEGORY`. Requests that the app creates have it, requests from SE10 may not.
+- **Create the request before you save:** run the class `ZCL_AIB_NEW_REQUEST` in ADT with F9. It shows the request that the app will use and creates one if you have none. Your draft is kept until then.
+- The app only uses requests with the attribute `SAP_CUS_TRANSPORT_CATEGORY`. Requests from this class have it, requests from SE10 may not.
 - If recording fails, nothing is saved. If saving fails for another reason, the entry may already be in the request. That does no harm.
 - Transport the CDS view and its access control first. Until they are there, the tool answers with an error.
 - Locks are not recorded. They belong to one system and also work in a production client.
@@ -177,6 +178,7 @@ Lock the smallest thing that solves the problem. Locking a toolset stops its too
 | What you see | Reason and solution |
 | --- | --- |
 | *Create* and *Edit* are missing | You may not maintain the entry, or the client is closed for customizing, see [Transport requests](#transport-requests) |
+| `Not saved: you have no open customizing request ...` | Run `ZCL_AIB_NEW_REQUEST` with F9 in ADT, then save again |
 | `... was not recorded: ...` | The transport system refused the entry, the text says why. Nothing was saved |
 | The list is empty | Choose *Go*. If it stays empty, you may not maintain any entry, see [Authorizations](#authorizations) |
 | The list of locks still asks you to set filters after *Go* | There are no locks that you may see |
