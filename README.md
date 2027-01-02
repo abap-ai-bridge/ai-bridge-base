@@ -40,7 +40,7 @@ A process cannot be reached from outside and a server cannot be used as a proces
 7. A writing tool runs only after a person has agreed, if the client can ask. See [Confirmation before a change](#confirmation-before-a-change).
 8. The data of a writing tool is saved before the client hears of a success. If the save fails, everything is discarded, and client and audit get the reason. The end of the audit entry follows with its own commit: an entry without an end means that the call broke off, and the data may have been saved.
 
-`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it, `C` a person must confirm the tool, but the client cannot ask. `OUTCOME` is `S` success, `B` refused by the input or the business logic, `N` not available, `L` limit, `X` internal error, `Q` a person was asked and `C` the person did not agree. The caller only learns about the limit and the missing confirmation, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
+`ZAIB_AUDIT` gets a row for every call, also for rejected ones, unless the [log](#how-much-is-logged) is set lower. `REASON` tells why: `1` not assigned, `2` status, `B` locked, `3` writes data at an access point without `MAY_WRITE`, `4` switched off for this process, `5` no authorization, `K` process called from outside or server used as a process, `L` limit, `D` broken definition, `P` the toolset demands [data protection](#data-protection), but the tool or the caller does not support it, `C` a person must confirm the tool, but the client cannot ask. `OUTCOME` is `S` success, `B` refused by the input or the business logic, `N` not available, `L` limit, `X` internal error, `Q` a person was asked, `C` the person did not agree and `T` the call goes on [in the background](#long-calls-in-the-background). The caller only learns about the limit and the missing confirmation, everything else looks like a tool that does not exist. A list shows exactly the tools that pass steps 1 to 4.
 
 `ZAIB_TOOL_TEXT` holds the description per language. The access point decides the language, so the model sees the same text for every user. `INSTRUCTIONS` of the access point is a text for the model about all its tools. Only users who may use at least one of them get it.
 
@@ -54,9 +54,10 @@ Before a writing tool runs, the person in front of the AI client is asked, for e
 | --- | --- |
 | empty | The person is asked if the client can show a question. Otherwise the tool runs without it |
 | `M` mandatory | The person is always asked. A client that cannot show a question cannot use the tool |
+| `A` in SAP | The person always agrees on a page of the SAP system, see below. Works with every client |
 | `N` never | Nobody is asked |
 
-Set `M` for everything that deletes data or cannot be undone, such as a release.
+Set `M` or `A` for everything that deletes data or cannot be undone, such as a release.
 
 - The answer is valid for ten minutes, for one call, for the same user and the same input. If the text of the question is different by then, because somebody changed the order in the meantime, the person is asked again.
 - By default the question shows the name and description of the tool and the input. A tool with its own code can ask a better one: redefine `DESCRIBE` in a subclass of `ZCL_AIB_TOOL`. It can also refuse a call that makes no sense, before anybody is asked.
@@ -64,9 +65,52 @@ Set `M` for everything that deletes data or cannot be undone, such as a release.
 
 This protects against mistakes of the model, not against a manipulated client: SAP cannot see who pressed the button. Some clients can also be set to agree automatically.
 
-The open questions are in table `ZAIB_QUESTION`, without their text. Each new question deletes the expired ones of the same user.
+**Approval in SAP (`A`):** the client gets a link to a page of the SAP system instead of a question. The person logs on there as the same SAP user, reads the question and agrees or declines. Then the AI repeats the call, and only now the tool runs. What the client says about the answer does not count.
 
-**Not tested yet:** a question in a real MCP client, and this function on a release before 2023.
+- The link works for one hour and only for the user who made the call. It contains a number, no data. The agreement counts once, for the same input and the same text of the question.
+- The person must be able to open the SAP system in the browser. That is not the case for somebody at home without VPN, for example.
+- A client that knows the SAP password of the person could open the page itself. A client behind [ai-bridge-edge](https://github.com/abap-ai-bridge/ai-bridge-edge) cannot: it has no sign-in to SAP, and the edge does not pass on this page.
+
+The open questions are in table `ZAIB_QUESTION`, without their text. Only for an approval in SAP the text is saved, because the page shows it. Each new question deletes the expired ones of the same user, each new approval those of all users.
+
+**Not tested yet:** a question or a link in a real MCP client, and this function on a release before 2023.
+
+## Long calls in the background
+
+With `RUN_MODE` = `B` in `ZAIB_TOOL` a call runs in the background, if the client can ask for the result later (tasks in MCP, for example Claude Code). All other clients wait for the answer as before. Set it for tools that often run longer than a minute, because many clients, proxies and the HTTP server of SAP give up at some point.
+
+- The client gets a number at once and then asks every few seconds whether the call is finished. That does not count for the limit of calls per minute.
+- The call runs as the same SAP user. All checks run again when it begins, and once more when the result is fetched: if the tool is locked in the meantime, there is no result.
+- A question to the person comes first, before the call goes into the background.
+- A call that has not begun yet can be cancelled. One that is running goes on, and a change is saved.
+- `ZAIB_AUDIT` gets one row with outcome `T` when the client gets the number, and one for the run itself.
+- `ZAIB_TASK` holds the input until the call begins, and the result for 24 hours after the start. Only the same user can fetch it, and the next new task deletes the old ones.
+- If a run breaks off with a dump, nobody notices at first. After 30 minutes the AI hears that there is probably no result any more, that it is not known whether something was changed, and that it has to check before it repeats the call. Look into `ST22` and `ZAIB_AUDIT`. So this is only for calls that take less than 30 minutes. A call that did not even start by then never runs.
+
+The entry point brings the way into the background along: `ZIF_AIB_TASK_STARTER`, an optional parameter of `ZCL_AIB_INVOKER`.
+
+**Not tested yet** in an SAP system and with a real client.
+
+## Results as a table in the chat
+
+With `RESULT_VIEW` = `T` in `ZAIB_TOOL`, a client that can show pages in the chat (MCP Apps, for example Claude Desktop and claude.ai) shows the result of the tool as a table that the person can sort and search. Empty means: no table, only the answer of the model. The model gets the same data in both cases.
+
+Set it for tools whose result the person wants to see, such as a list of open orders. A table appears for every call, so leave it empty for tools that the model only uses in between.
+
+## Skills
+
+A skill is an instruction for the model: which tools it uses for one kind of work, in which order, and what it must watch out for. The AI client loads it only when it needs it, so a skill may be longer than the description of a tool.
+
+A skill is a row in `ZAIB_SKILL` with a name such as `check-late-orders`, the toolset it belongs to, a status, a description by which the model chooses it, and the text in Markdown. The header of the file `SKILL.md` is made from name and description.
+
+- Only users who can use at least one tool of the toolset at the access point get the skill. A lock, a missing role or a draft hides it like the tools.
+- A skill grants nothing. Every call it leads to goes through the same checks as any other call.
+- Everyone who may use the toolset can read the text, so leave out secrets and personal data. Reading a skill is not in `ZAIB_AUDIT`, only the calls are.
+- A skill has one file so far, without further documents or scripts.
+
+`ZCL_AIB_SKILLS` reads the skills for the protocol and checks them for the maintenance.
+
+**Not tested yet:** skills in an SAP system and in a real MCP client.
 
 ## How much is logged
 

@@ -96,6 +96,14 @@ CLASS ltcl_check IMPLEMENTATION.
     cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `The confirmation*` ).
     changed-confirmation = zif_aib_catalog=>confirmation-mandatory.
     cl_abap_unit_assert=>assert_initial( message_for( tool = changed fields = fields( ) ) ).
+    changed-confirmation = zif_aib_catalog=>confirmation-in_sap.
+    cl_abap_unit_assert=>assert_initial( message_for( tool = changed fields = fields( ) ) ).
+    changed-run_mode = 'X'.
+    cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `The run mode*` ).
+    changed-run_mode = zif_aib_catalog=>run_mode-background.
+    cl_abap_unit_assert=>assert_initial( message_for( tool = changed fields = fields( ) ) ).
+    changed-result_view = 'X'.
+    cl_abap_unit_assert=>assert_char_cp( act = message_for( tool = changed fields = fields( ) ) exp = `The view of the*` ).
   ENDMETHOD.
   METHOD no_mandatory_filter.
     DATA(changed) = fields( ).

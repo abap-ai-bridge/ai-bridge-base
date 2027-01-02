@@ -2,7 +2,6 @@
 "! Inbound calls only reach servers, outbound calls only processes.
 "! A tool that writes needs an access point with MAY_WRITE and its own activity in ZAIB_TOOL.
 "! Before it runs a person is asked, if the client can do that and the tool does not rule it out.
-"! Not yet: agent approval.
 CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_invoker.
@@ -29,8 +28,11 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 limiter    TYPE REF TO zif_aib_limiter
                 audit      TYPE REF TO zif_aib_audit
                 tx         TYPE REF TO zif_aib_tx
-                confirmer  TYPE REF TO zif_aib_confirmer OPTIONAL.
+                confirmer  TYPE REF TO zif_aib_confirmer OPTIONAL
+                starter    TYPE REF TO zif_aib_task_starter OPTIONAL. " without it nothing runs in the background
   PRIVATE SECTION.
+    CONSTANTS declined_text TYPE string
+      VALUE `Nothing was changed, the person declined. Do not try again unless the person asks for it.`.
     CONSTANTS about_placeholders TYPE string
       VALUE `Values such as CUSTOMER_K7M2QX are placeholders for real data. Use them exactly as they are written, ` &
             `in tool inputs and in your answer. The person sees the real data instead. Never guess what is behind them.`.
@@ -48,6 +50,23 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA audit   TYPE REF TO zif_aib_audit.
     DATA tx      TYPE REF TO zif_aib_tx.
     DATA confirmer TYPE REF TO zif_aib_confirmer.
+    DATA starter TYPE REF TO zif_aib_task_starter.
+    DATA tasks TYPE REF TO zcl_aib_tasks.
+    "! @parameter is_task | runs in the background now: it has counted as a call, and the person has agreed if necessary
+    METHODS process
+      IMPORTING context       TYPE zif_aib_invoker=>ty_context
+                tool          TYPE string
+                args_json     TYPE string
+                answer        TYPE zif_aib_invoker=>ty_answer
+                is_task       TYPE abap_bool
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
+    "! @parameter result | initial: that did not work, the call has to run now
+    METHODS start_task
+      IMPORTING context       TYPE zif_aib_invoker=>ty_context
+                tool          TYPE zaib_task-tool_name
+                args_json     TYPE string
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome
+      RAISING   cx_uuid_error.
     METHODS is_usable
       IMPORTING status        TYPE c
       RETURNING VALUE(result) TYPE abap_bool.
@@ -70,6 +89,12 @@ CLASS zcl_aib_invoker DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 answer        TYPE zif_aib_invoker=>ty_answer
       RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome
       RAISING   zcx_aib_tool cx_uuid_error cx_abap_message_digest.
+    "! For a tool whose change is approved on a page in SAP. What the client says about the answer does not count there.
+    METHODS approve
+      IMPORTING subject       TYPE zif_aib_confirmer=>ty_subject
+                answer        TYPE zif_aib_invoker=>ty_answer
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome
+      RAISING   cx_uuid_error cx_abap_message_digest.
     "! For tools that do not describe the call themselves
     METHODS default_question
       IMPORTING entry         TYPE zif_aib_catalog=>ty_entry
@@ -86,6 +111,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     me->audit   = audit.
     me->tx      = tx.
     me->confirmer = confirmer.
+    me->starter = starter.
+    CREATE OBJECT tasks.
     IF confirmer IS NOT BOUND.
       CREATE OBJECT me->confirmer TYPE zcl_aib_confirmer.
     ENDIF.
@@ -107,6 +134,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
                               AND verdict-def-activity <> zif_aib_tool=>activity_create ).
       tool-log_edge      = entry-log_edge.
       tool-is_protected  = entry-is_protected.
+      tool-toolset       = entry-toolset.
+      tool-result_view   = entry-result_view.
       APPEND tool TO result.
     ENDLOOP.
   ENDMETHOD.
@@ -126,6 +155,85 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_aib_invoker~call.
+    result = process( context = context tool = tool args_json = args_json answer = answer is_task = abap_false ).
+  ENDMETHOD.
+
+  METHOD zif_aib_invoker~read_task.
+    DATA row TYPE zaib_task.
+    DATA verdict TYPE ty_check.
+    row = tasks->read( task_id = task_id access_id = context-access_id ).
+    IF row-task_id IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(entry) = catalog->read_one( access_id = context-access_id tool = |{ row-tool_name }| ).
+    IF entry-tool_name IS INITIAL.
+      RETURN.
+    ENDIF.
+    verdict = check( context = context entry = entry ).
+    IF verdict-reason IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+    result-task_id         = row-task_id.
+    result-is_finished     = boolc( row-status = zcl_aib_tasks=>status-finished ).
+    result-is_cancelled    = boolc( row-status = zcl_aib_tasks=>status-cancelled ).
+    result-outcome-status  = row-outcome.
+    result-outcome-json    = row-result_json.
+    result-outcome-message = row-message.
+    result-created_at      = row-created_at.
+    result-changed_at      = row-changed_at.
+    result-ttl_seconds     = zcl_aib_tasks=>valid_seconds.
+    IF tasks->is_overdue( row ) = abap_false.
+      RETURN.
+    ENDIF.
+    result-outcome-status = zif_aib_invoker=>status-failure.
+    IF row-status = zcl_aib_tasks=>status-waiting.
+      " Taken out of the queue it cannot begin any more, so the answer is certain and stays the same
+      IF tasks->begin( task_id ) IS INITIAL.
+        CLEAR result-outcome.
+        RETURN. " it has begun just now
+      ENDIF.
+      result-outcome-message = `The call did not start within 30 minutes and will not run any more. Nothing was changed.`.
+      tasks->finish( task_id = task_id outcome = result-outcome ).
+      tx->save_log( ).
+    ELSE.
+      result-outcome-message = `There is no result after 30 minutes, the run has probably broken off. It is not known whether ` &
+                               `something was changed. Check that before you repeat the call.`.
+    ENDIF.
+    result-is_finished = abap_true.
+  ENDMETHOD.
+
+  METHOD zif_aib_invoker~cancel_task.
+    DATA row TYPE zaib_task.
+    row = tasks->read( task_id = task_id access_id = context-access_id ).
+    IF row-task_id IS INITIAL.
+      RETURN.
+    ENDIF.
+    tasks->cancel( task_id ).
+    tx->save_log( ).
+    result = abap_true.
+  ENDMETHOD.
+
+  METHOD zif_aib_invoker~run_task.
+    DATA row TYPE zaib_task.
+    DATA context TYPE zif_aib_invoker=>ty_context.
+    DATA answer TYPE zif_aib_invoker=>ty_answer.
+    DATA outcome TYPE zif_aib_invoker=>ty_outcome.
+    row = tasks->begin( task_id ).
+    tx->save_log( ).
+    IF row-task_id IS INITIAL.
+      RETURN.
+    ENDIF.
+    context-direction = zif_aib_invoker=>direction-inbound.
+    context-access_id = row-access_id.
+    context-caller    = row-caller.
+    context-trace_id  = row-trace_id.
+    outcome = process( context = context tool = |{ row-tool_name }| args_json = row-args_json
+                       answer = answer is_task = abap_true ).
+    tasks->finish( task_id = task_id outcome = outcome ).
+    tx->save_log( ).
+  ENDMETHOD.
+
+  METHOD process.
     DATA audit_entry TYPE zaib_audit.
     DATA verdict TYPE ty_check.
     DATA tool_result TYPE zif_aib_tool=>ty_result.
@@ -157,11 +265,13 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
       IF verdict-reason IS INITIAL
           AND verdict-def-activity <> zif_aib_tool=>activity_read
           AND entry-confirmation = zif_aib_catalog=>confirmation-mandatory
-          AND context-can_ask = abap_false.
+          AND context-can_ask = abap_false
+          AND is_task = abap_false.
         verdict-reason = reason_code-confirmation.
       ENDIF.
       " Only calls that would run count. The commit below releases the counter right away.
       IF verdict-reason IS INITIAL
+          AND is_task = abap_false
           AND limiter->exceeded( access_id     = context-access_id
                                  calls_per_min = entry-calls_per_min ) = abap_true.
         verdict-reason = reason_code-limit.
@@ -223,12 +333,21 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         request-args_json = args_json.
         request-max_rows  = entry-max_rows.
         IF verdict-def-activity <> zif_aib_tool=>activity_read
-            AND entry-confirmation <> zif_aib_catalog=>confirmation-never
-            AND context-can_ask = abap_true.
+            AND is_task = abap_false
+            AND ( entry-confirmation = zif_aib_catalog=>confirmation-in_sap
+               OR ( entry-confirmation <> zif_aib_catalog=>confirmation-never AND context-can_ask = abap_true ) ).
           result = confirm( context = context entry = entry tool = verdict-tool request = request answer = answer ).
           IF result-status = zif_aib_invoker=>status-declined.
             log_message = result-message.
           ENDIF.
+        ENDIF.
+        IF result-status IS INITIAL
+            AND is_task = abap_false
+            AND entry-run_mode = zif_aib_catalog=>run_mode-background
+            AND context-can_wait = abap_true
+            AND context-vault IS NOT BOUND
+            AND starter IS BOUND.
+          result = start_task( context = context tool = entry-tool_name args_json = args_json ).
         ENDIF.
         IF result-status IS INITIAL.
           tool_result = verdict-tool->execute( request ).
@@ -271,7 +390,8 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     IF saved = abap_false.
       tx->discard( ). " reading and failed tools leave nothing behind
     ENDIF.
-    IF is_logged = abap_false AND result-status <> zif_aib_invoker=>status-success.
+    IF is_logged = abap_false AND result-status <> zif_aib_invoker=>status-success
+        AND result-status <> zif_aib_invoker=>status-task. " the run gets its own entry if something goes wrong
       audit->start( audit_entry ). " with the time of the call
       is_logged = abap_true.
     ENDIF.
@@ -282,6 +402,23 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
                      message   = log_message ).
       tx->save_log( ).
     ENDIF.
+  ENDMETHOD.
+
+  METHOD start_task.
+    DATA task_id TYPE string.
+    task_id = tasks->create( context = context tool = tool args_json = args_json ).
+    " The client may ask for it at once, and the run must find it
+    tx->save_log( ).
+    TRY.
+        starter->start( task_id ).
+        tx->save_log( ).
+        result-status  = zif_aib_invoker=>status-task.
+        result-task_id = task_id.
+      CATCH zcx_aib_tool.
+        tx->discard( ).
+        tasks->delete( task_id ).
+        tx->save_log( ).
+    ENDTRY.
   ENDMETHOD.
 
   METHOD confirm.
@@ -306,6 +443,11 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     subject-tool      = entry-tool_name.
     subject-args_json = request-args_json.
     subject-question  = question.
+    IF entry-confirmation = zif_aib_catalog=>confirmation-in_sap.
+      result = approve( subject = subject answer = answer ).
+      tx->save_log( ). " before the tool runs, so that the answer is used up in any case
+      RETURN.
+    ENDIF.
     CASE answer-action.
       WHEN zif_aib_invoker=>action-accept.
         IF confirmer->take( question_id = answer-question_id subject = subject ) = abap_true.
@@ -318,7 +460,7 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
         tx->save_log( ).
         result-status = zif_aib_invoker=>status-declined.
         IF answer-action = zif_aib_invoker=>action-decline.
-          result-message = `Nothing was changed, the person declined. Do not try again unless the person asks for it.`.
+          result-message = declined_text.
         ELSE.
           result-message = `Nothing was changed, the person did not answer the question.`.
         ENDIF.
@@ -328,6 +470,25 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     result-message     = question.
     result-question_id = confirmer->ask( subject ).
     tx->save_log( ).
+  ENDMETHOD.
+
+  METHOD approve.
+    DATA approval TYPE zif_aib_confirmer=>ty_approval.
+    approval = confirmer->approval(
+      subject  = subject
+      withdraw = boolc( answer-action = zif_aib_invoker=>action-decline OR answer-action = zif_aib_invoker=>action-cancel ) ).
+    CASE approval-state.
+      WHEN zif_aib_confirmer=>approval_state-agreed.
+        RETURN.
+      WHEN zif_aib_confirmer=>approval_state-declined.
+        result-status  = zif_aib_invoker=>status-declined.
+        result-message = declined_text.
+      WHEN OTHERS.
+        result-status      = zif_aib_invoker=>status-question.
+        result-message     = subject-question.
+        result-question_id = approval-question_id.
+        result-is_in_sap   = abap_true.
+    ENDCASE.
   ENDMETHOD.
 
   METHOD default_question.

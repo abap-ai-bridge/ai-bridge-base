@@ -12,6 +12,7 @@ CLASS ltd_all DEFINITION FOR TESTING.
     INTERFACES zif_aib_confirmer.
     DATA question TYPE string VALUE `Release order 4711?`.
     DATA is_agreed TYPE abap_bool.
+    DATA approval_state TYPE c LENGTH 1 VALUE 'O'.
     DATA subject TYPE zif_aib_confirmer=>ty_subject.
     DATA entry TYPE zif_aib_catalog=>ty_entry.
     DATA allowed TYPE abap_bool VALUE abap_true.
@@ -36,6 +37,14 @@ CLASS ltd_all IMPLEMENTATION.
     me->trace = trace && `I`.
     me->subject = subject.
     result = `Q1`.
+  ENDMETHOD.
+  METHOD zif_aib_confirmer~approval.
+    me->trace = trace && `V`.
+    result-question_id = `Q2`.
+    result-state = approval_state.
+    IF withdraw = abap_true.
+      result-state = zif_aib_confirmer=>approval_state-declined.
+    ENDIF.
   ENDMETHOD.
   METHOD zif_aib_confirmer~take.
     me->trace = trace && `T`.
@@ -205,6 +214,7 @@ CLASS ltcl_invoker DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FIN
     METHODS person_does_not_answer FOR TESTING.
     METHODS client_cannot_ask FOR TESTING.
     METHODS mandatory_question FOR TESTING.
+    METHODS approval_in_sap FOR TESTING.
     METHODS never_asks FOR TESTING.
     METHODS reading_needs_no_question FOR TESTING.
     METHODS question_without_description FOR TESTING.
@@ -233,7 +243,11 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
   ENDMETHOD.
   METHOD allowed.
-    cl_abap_unit_assert=>assert_equals( act = lines( cut->list( VALUE #( access_id = 'S' ) ) ) exp = 1 ).
+    double->entry-result_view = zif_aib_catalog=>result_view-table.
+    DATA(tools) = cut->list( VALUE #( access_id = 'S' ) ).
+    cl_abap_unit_assert=>assert_equals( act = lines( tools ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-toolset exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = tools[ 1 ]-result_view exp = 'T' ).
     CLEAR double->trace.
     cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
     " Audit is committed before the execution, then discard, write the end, commit
@@ -585,6 +599,24 @@ CLASS ltcl_invoker IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CAES` ).
     cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'Q' ).
   ENDMETHOD.
+  METHOD approval_in_sap.
+    double->entry-confirmation = zif_aib_catalog=>confirmation-in_sap.
+    double->is_agreed = abap_true.
+    " Neither a client without questions nor one that claims an agreement gets past the page
+    DATA(outcome) = change( can_ask = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-question_id exp = `Q2` ).
+    cl_abap_unit_assert=>assert_true( outcome-is_in_sap ).
+    cl_abap_unit_assert=>assert_equals( act = change( action = `accept` )-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_equals( act = change( action = `decline` )-status exp = 'C' ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    double->approval_state = 'D'.
+    cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'C' ).
+    double->approval_state = 'A'.
+    CLEAR double->trace.
+    cl_abap_unit_assert=>assert_equals( act = change( can_ask = abap_false )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_equals( act = double->trace exp = `CLASQDVSXWNES` ).
+  ENDMETHOD.
   METHOD never_asks.
     double->entry-confirmation = zif_aib_catalog=>confirmation-never.
     cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'S' ).
@@ -617,5 +649,169 @@ CLASS ltcl_invoker IMPLEMENTATION.
     double->schema = `{"type":"object","required":["order"],"properties":{"order":{"type":"string"}}}`.
     cl_abap_unit_assert=>assert_equals( act = change( )-status exp = 'B' ).
     cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `Q` ) exp = -1 ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltd_starter DEFINITION FOR TESTING.
+  PUBLIC SECTION.
+    INTERFACES zif_aib_task_starter.
+    DATA task_id TYPE string.
+    DATA is_broken TYPE abap_bool.
+ENDCLASS.
+CLASS ltd_starter IMPLEMENTATION.
+  METHOD zif_aib_task_starter~start.
+    me->task_id = task_id.
+    IF is_broken = abap_true.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `No job`.
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltcl_task DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
+  PRIVATE SECTION.
+    CLASS-DATA environment TYPE REF TO if_osql_test_environment.
+    DATA double TYPE REF TO ltd_all.
+    DATA starter TYPE REF TO ltd_starter.
+    DATA cut TYPE REF TO zif_aib_invoker.
+    DATA context TYPE zif_aib_invoker=>ty_context.
+    CLASS-METHODS class_setup.
+    CLASS-METHODS class_teardown.
+    METHODS setup.
+    METHODS runs_later FOR TESTING.
+    METHODS runs_once FOR TESTING.
+    METHODS client_cannot_wait FOR TESTING.
+    METHODS start_fails FOR TESTING.
+    METHODS change_is_confirmed_first FOR TESTING.
+    METHODS checks_run_again FOR TESTING.
+    METHODS cancel FOR TESTING.
+    METHODS of_others FOR TESTING.
+    METHODS broken_off FOR TESTING.
+    METHODS never_started FOR TESTING.
+    METHODS call
+      IMPORTING action        TYPE string DEFAULT ``
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
+    METHODS task
+      RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_task.
+ENDCLASS.
+CLASS ltcl_task IMPLEMENTATION.
+  METHOD class_setup.
+    environment = cl_osql_test_environment=>create( i_dependency_list = VALUE #( ( 'ZAIB_TASK' ) ) ).
+  ENDMETHOD.
+  METHOD class_teardown.
+    environment->destroy( ).
+  ENDMETHOD.
+  METHOD setup.
+    environment->clear_doubles( ).
+    double = NEW #( ).
+    double->entry = VALUE #( tool_name = 't' toolset = 'S' status = 'R' access_status = 'R' toolset_status = 'R'
+                             run_mode = zif_aib_catalog=>run_mode-background ).
+    starter = NEW #( ).
+    context = VALUE #( direction = 'I' access_id = 'S' can_wait = abap_true caller = 'c' ).
+    cut = NEW zcl_aib_invoker( catalog = double authorizer = double factory = double limiter = double
+                               audit = double tx = double confirmer = double starter = starter ).
+  ENDMETHOD.
+  METHOD call.
+    result = cut->call( context = context tool = `t` args_json = `{}` answer = VALUE #( question_id = `Q1` action = action ) ).
+  ENDMETHOD.
+  METHOD task.
+    result = cut->read_task( context = context task_id = starter->task_id ).
+  ENDMETHOD.
+  METHOD runs_later.
+    DATA(outcome) = call( ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-status exp = 'T' ).
+    cl_abap_unit_assert=>assert_equals( act = outcome-task_id exp = starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    DATA(task) = task( ).
+    cl_abap_unit_assert=>assert_equals( act = task-task_id exp = outcome-task_id ).
+    cl_abap_unit_assert=>assert_false( task-is_finished ).
+    cut->run_task( outcome-task_id ).
+    task = task( ).
+    cl_abap_unit_assert=>assert_true( task-is_finished ).
+    cl_abap_unit_assert=>assert_equals( act = task-outcome-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_not_initial( task-outcome-json ).
+    SELECT SINGLE args_json FROM zaib_task INTO @DATA(args).
+    cl_abap_unit_assert=>assert_initial( args ).
+  ENDMETHOD.
+  METHOD runs_once.
+    DATA(outcome) = call( ).
+    cut->run_task( outcome-task_id ).
+    CLEAR double->trace.
+    cut->run_task( outcome-task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+  ENDMETHOD.
+  METHOD client_cannot_wait.
+    context-can_wait = abap_false.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    context-can_wait = abap_true.
+    CLEAR double->entry-run_mode.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_initial( starter->task_id ).
+  ENDMETHOD.
+  METHOD start_fails.
+    starter->is_broken = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'S' ).
+    cl_abap_unit_assert=>assert_initial( task( ) ).
+  ENDMETHOD.
+  METHOD change_is_confirmed_first.
+    double->activity = zif_aib_tool=>activity_execute.
+    double->entry-may_write = abap_true.
+    double->entry-confirmation = zif_aib_catalog=>confirmation-mandatory.
+    context-can_ask = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = call( )-status exp = 'Q' ).
+    cl_abap_unit_assert=>assert_initial( starter->task_id ).
+    double->is_agreed = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = call( action = `accept` )-status exp = 'T' ).
+    double->is_agreed = abap_false. " used up, in the background nobody asks again
+    cut->run_task( starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = task( )-outcome-status exp = 'S' ).
+  ENDMETHOD.
+  METHOD checks_run_again.
+    call( ).
+    double->entry-is_locked = abap_true.
+    cut->run_task( starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    cl_abap_unit_assert=>assert_initial( act = task( ) msg = 'locked: no result either' ).
+    double->entry-is_locked = abap_false.
+    cl_abap_unit_assert=>assert_equals( act = task( )-outcome-status exp = 'N' ).
+  ENDMETHOD.
+  METHOD cancel.
+    call( ).
+    cl_abap_unit_assert=>assert_true( cut->cancel_task( context = context task_id = starter->task_id ) ).
+    cut->run_task( starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    cl_abap_unit_assert=>assert_true( task( )-is_cancelled ).
+    cl_abap_unit_assert=>assert_false( cut->cancel_task( context = context task_id = `1` ) ).
+  ENDMETHOD.
+  METHOD broken_off.
+    call( ).
+    UPDATE zaib_task SET status = 'R' WHERE status = 'W'.
+    cl_abap_unit_assert=>assert_false( task( )-is_finished ).
+    UPDATE zaib_task SET changed_at = 20270101000000 WHERE status = 'R'.
+    cl_abap_unit_assert=>assert_true( task( )-is_finished ).
+    cl_abap_unit_assert=>assert_equals( act = task( )-outcome-status exp = 'X' ).
+    cl_abap_unit_assert=>assert_char_cp( act = task( )-outcome-message exp = `*not known whether*` ).
+  ENDMETHOD.
+  METHOD never_started.
+    call( ).
+    UPDATE zaib_task SET changed_at = 20270101000000 WHERE status = 'W'.
+    cl_abap_unit_assert=>assert_char_cp( act = task( )-outcome-message exp = `*did not start*Nothing was changed.` ).
+    CLEAR double->trace.
+    cut->run_task( starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    " The answer stays the same
+    cl_abap_unit_assert=>assert_true( task( )-is_finished ).
+    cl_abap_unit_assert=>assert_equals( act = task( )-outcome-status exp = 'X' ).
+    cl_abap_unit_assert=>assert_char_cp( act = task( )-outcome-message exp = `*did not start*Nothing was changed.` ).
+  ENDMETHOD.
+  METHOD of_others.
+    call( ).
+    context-access_id = 'OTHER'.
+    cl_abap_unit_assert=>assert_initial( task( ) ).
+    context-access_id = 'S'.
+    UPDATE zaib_task SET uname = 'SOMEBODY' WHERE status = 'W'.
+    cl_abap_unit_assert=>assert_initial( task( ) ).
+    cl_abap_unit_assert=>assert_false( cut->cancel_task( context = context task_id = starter->task_id ) ).
+    cut->run_task( starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
   ENDMETHOD.
 ENDCLASS.

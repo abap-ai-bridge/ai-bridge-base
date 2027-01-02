@@ -46,8 +46,16 @@ CLASS zcl_aib_tool_check IMPLEMENTATION.
     ENDIF.
     IF tool-confirmation <> zif_aib_catalog=>confirmation-if_possible
         AND tool-confirmation <> zif_aib_catalog=>confirmation-mandatory
+        AND tool-confirmation <> zif_aib_catalog=>confirmation-in_sap
         AND tool-confirmation <> zif_aib_catalog=>confirmation-never.
-      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The confirmation must be mandatory (M), never (N) or empty.`.
+      RAISE EXCEPTION TYPE zcx_aib_tool
+        EXPORTING message = `The confirmation must be mandatory (M), in SAP (A), never (N) or empty.`.
+    ENDIF.
+    IF tool-run_mode <> zif_aib_catalog=>run_mode-direct AND tool-run_mode <> zif_aib_catalog=>run_mode-background.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The run mode must be background (B) or empty.`.
+    ENDIF.
+    IF tool-result_view <> zif_aib_catalog=>result_view-none AND tool-result_view <> zif_aib_catalog=>result_view-table.
+      RAISE EXCEPTION TYPE zcx_aib_tool EXPORTING message = `The view of the result must be a table (T) or empty.`.
     ENDIF.
     IF is_callable( tool-status ) = abap_false.
       RETURN.
