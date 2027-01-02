@@ -11,6 +11,8 @@ CLASS zcl_aib_tasks DEFINITION PUBLIC FINAL CREATE PUBLIC.
       END OF status.
     "! The result contains business data, so it does not stay longer than this
     CONSTANTS valid_seconds TYPE i VALUE 86400.
+    "! A dump leaves the task as it is. After this time nobody waits any longer.
+    CONSTANTS patience_seconds TYPE i VALUE 1800.
     METHODS create
       IMPORTING context       TYPE zif_aib_invoker=>ty_context
                 tool          TYPE zaib_task-tool_name
@@ -22,6 +24,10 @@ CLASS zcl_aib_tasks DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING task_id       TYPE string
                 access_id     TYPE zaib_task-access_id
       RETURNING VALUE(result) TYPE zaib_task.
+    "! Waits or runs for too long
+    METHODS is_overdue
+      IMPORTING task          TYPE zaib_task
+      RETURNING VALUE(result) TYPE abap_bool.
     "! Takes the call out of the queue, so that it never runs twice
     "! @parameter result | initial: cancelled, already begun or not a task of this user
     METHODS begin
@@ -67,6 +73,17 @@ CLASS zcl_aib_tasks IMPLEMENTATION.
     SELECT SINGLE * FROM zaib_task
       WHERE task_id = @key AND uname = @sy-uname AND access_id = @access_id AND expires_at >= @now
       INTO @result.
+  ENDMETHOD.
+
+  METHOD is_overdue.
+    DATA now TYPE timestamp.
+    DATA limit TYPE timestamp.
+    IF task-status <> status-waiting AND task-status <> status-running.
+      RETURN.
+    ENDIF.
+    GET TIME STAMP FIELD now.
+    limit = cl_abap_tstmp=>add( tstmp = task-changed_at secs = patience_seconds ).
+    result = boolc( limit < now ).
   ENDMETHOD.
 
   METHOD begin.

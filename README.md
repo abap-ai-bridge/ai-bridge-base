@@ -84,7 +84,8 @@ With `RUN_MODE` = `B` in `ZAIB_TOOL` a call runs in the background, if the clien
 - A question to the person comes first, before the call goes into the background.
 - A call that has not begun yet can be cancelled. One that is running goes on, and a change is saved.
 - `ZAIB_AUDIT` gets one row with outcome `T` when the client gets the number, and one for the run itself.
-- `ZAIB_TASK` holds the input until the call begins, and the result for 24 hours after the start. Only the same user can fetch it, and the next new task deletes the old ones. If a run breaks off with a dump, the task looks unfinished until then. Look into `ST22` and `ZAIB_AUDIT`.
+- `ZAIB_TASK` holds the input until the call begins, and the result for 24 hours after the start. Only the same user can fetch it, and the next new task deletes the old ones.
+- If a run breaks off with a dump, nobody notices at first. After 30 minutes the AI hears that there is probably no result any more, that it is not known whether something was changed, and that it has to check before it repeats the call. Look into `ST22` and `ZAIB_AUDIT`. So this is only for calls that take less than 30 minutes. A call that did not even start by then never runs.
 
 The entry point brings the way into the background along: `ZIF_AIB_TASK_STARTER`, an optional parameter of `ZCL_AIB_INVOKER`.
 

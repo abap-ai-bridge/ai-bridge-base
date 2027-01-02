@@ -685,6 +685,8 @@ CLASS ltcl_task DEFINITION FOR TESTING RISK LEVEL HARMLESS DURATION SHORT FINAL.
     METHODS checks_run_again FOR TESTING.
     METHODS cancel FOR TESTING.
     METHODS of_others FOR TESTING.
+    METHODS broken_off FOR TESTING.
+    METHODS never_started FOR TESTING.
     METHODS call
       IMPORTING action        TYPE string DEFAULT ``
       RETURNING VALUE(result) TYPE zif_aib_invoker=>ty_outcome.
@@ -779,6 +781,24 @@ CLASS ltcl_task IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
     cl_abap_unit_assert=>assert_true( task( )-is_cancelled ).
     cl_abap_unit_assert=>assert_false( cut->cancel_task( context = context task_id = `1` ) ).
+  ENDMETHOD.
+  METHOD broken_off.
+    call( ).
+    UPDATE zaib_task SET status = 'R' WHERE status = 'W'.
+    cl_abap_unit_assert=>assert_false( task( )-is_finished ).
+    UPDATE zaib_task SET changed_at = 20270101000000 WHERE status = 'R'.
+    cl_abap_unit_assert=>assert_true( task( )-is_finished ).
+    cl_abap_unit_assert=>assert_equals( act = task( )-outcome-status exp = 'X' ).
+    cl_abap_unit_assert=>assert_char_cp( act = task( )-outcome-message exp = `*not known whether*` ).
+  ENDMETHOD.
+  METHOD never_started.
+    call( ).
+    UPDATE zaib_task SET changed_at = 20270101000000 WHERE status = 'W'.
+    cl_abap_unit_assert=>assert_char_cp( act = task( )-outcome-message exp = `*did not start*Nothing was changed.` ).
+    CLEAR double->trace.
+    cut->run_task( starter->task_id ).
+    cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
+    cl_abap_unit_assert=>assert_true( task( )-is_cancelled ).
   ENDMETHOD.
   METHOD of_others.
     call( ).
