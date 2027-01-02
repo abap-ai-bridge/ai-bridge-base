@@ -798,7 +798,10 @@ CLASS ltcl_task IMPLEMENTATION.
     CLEAR double->trace.
     cut->run_task( starter->task_id ).
     cl_abap_unit_assert=>assert_equals( act = find( val = double->trace sub = `X` ) exp = -1 ).
-    cl_abap_unit_assert=>assert_true( task( )-is_cancelled ).
+    " The answer stays the same
+    cl_abap_unit_assert=>assert_true( task( )-is_finished ).
+    cl_abap_unit_assert=>assert_equals( act = task( )-outcome-status exp = 'X' ).
+    cl_abap_unit_assert=>assert_char_cp( act = task( )-outcome-message exp = `*did not start*Nothing was changed.` ).
   ENDMETHOD.
   METHOD of_others.
     call( ).

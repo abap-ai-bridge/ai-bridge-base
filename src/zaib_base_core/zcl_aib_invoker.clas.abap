@@ -185,21 +185,21 @@ CLASS zcl_aib_invoker IMPLEMENTATION.
     IF tasks->is_overdue( row ) = abap_false.
       RETURN.
     ENDIF.
+    result-outcome-status = zif_aib_invoker=>status-failure.
     IF row-status = zcl_aib_tasks=>status-waiting.
-      " From now on it cannot begin any more, so the answer below is certain
-      tasks->cancel( task_id ).
-      tx->save_log( ).
-      row = tasks->read( task_id = task_id access_id = context-access_id ).
-      IF row-status <> zcl_aib_tasks=>status-cancelled.
+      " Taken out of the queue it cannot begin any more, so the answer is certain and stays the same
+      IF tasks->begin( task_id ) IS INITIAL.
+        CLEAR result-outcome.
         RETURN. " it has begun just now
       ENDIF.
       result-outcome-message = `The call did not start within 30 minutes and will not run any more. Nothing was changed.`.
+      tasks->finish( task_id = task_id outcome = result-outcome ).
+      tx->save_log( ).
     ELSE.
       result-outcome-message = `There is no result after 30 minutes, the run has probably broken off. It is not known whether ` &
                                `something was changed. Check that before you repeat the call.`.
     ENDIF.
-    result-is_finished    = abap_true.
-    result-outcome-status = zif_aib_invoker=>status-failure.
+    result-is_finished = abap_true.
   ENDMETHOD.
 
   METHOD zif_aib_invoker~cancel_task.
